@@ -2,6 +2,39 @@
 
 All notable changes to WP2Vercel are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-11-30
+
+Fixes from the first field test on two client sites (WPML, WordPress in `/wp`, more than 1,000 posts, 3,200 files and 560–680 MB each).
+
+### Changed
+
+- Publishing to GitHub sends the files with a git push (git's own protocol over HTTPS) instead of one API call per file. GitHub allows about 500 file uploads an hour through its API, so a first publish of 3,000 files took more than six hours and a single error ended it. In a test with a real repository, 1,495 files and 162 MB went up in 35 seconds. The files go up in packs of about 40 MB to a hidden ref (`refs/wp2vercel/upload/<branch>`); only the last push moves the branch, so Vercel or Netlify never build half a site. A publish that is interrupted goes on where it stopped and does not send files GitHub already has. Network errors and server errors are tried again with growing pauses. The commit author is the GitHub user of the token. The push follows the proxy set in `wp-config.php` (`WP_PROXY_HOST`) and the TLS settings of WordPress, and a large file gets a longer timeout instead of the fixed 90 seconds. Uploads that an unfinished publish left on GitHub for more than a week are removed by the next one.
+- An empty GitHub repository works; the first publish creates the branch.
+- A file of 100 MB or more (GitHub's limit) is left out and named in the log, instead of stopping the whole publish. Files up to that size are published; the old limit was 50 MB.
+- Without the cURL extension of PHP the upload has to be held in memory. A file that does not fit in the PHP memory limit is then left out and named in the log, with what to change.
+- When GitHub cannot find the repository with the token, the message says that a token only reaches repositories of the owner it was created for, and that an organization may still have to approve it.
+- **Export only** is a smaller link next to **Publish site**, so it is not chosen by mistake.
+
+### Security
+
+- REST API and author archives are left out behind a language prefix too. Until now the exclusions only matched at the start of the path, so `/zh/wp-json/wp/v2/users` (names and login names) could be exported on a WPML site. The author archive base now includes the permalink front (for example `/news/author/`), and author sitemaps of WordPress, Yoast SEO and Rank Math are left out with the archives.
+- Plugin generator tags (`<meta name="generator">`, for example WPML's with its version) are removed from published pages.
+
+### Fixed
+
+- A private address that is escaped twice inside JSON (`http:\\\/\\\/localhost…`) is rewritten like the other forms.
+- Nonces in published pages (`"nonce":"…"`, `_wpnonce` fields and links, `data-nonce`, `createNonceMiddleware`) are written as a fixed placeholder. They change every 12 hours and cannot work on a static copy, so they made every page look changed on each publish.
+- A regular expression in the exclude list may end with flags, for example `~/wp-json(?:/|$)~i`. Until now such a line was quietly matched as plain text. An invalid expression is named in the log.
+
+### Added
+
+- Vercel uploads run eight files at a time (`wp2vercel_vercel_upload_concurrency` changes that), with at most 32 MB in flight. In a test with 300 ms per request, 200 files took 8 seconds instead of 61.
+- Vercel and Netlify calls that fail for a passing reason (connection errors such as cURL 28, 52 or 56, server errors, rate limits) are tried again with growing pauses, also across the next runs of the publish, instead of ending the publish. After six failures in a row the publish stops with the reason.
+- `wp wp2vercel resume` continues a publish that stopped, for example after the server or its container was stopped. `wp wp2vercel status` says when a publish has made no progress for 10 minutes or more.
+- `wp wp2vercel leaks --summary` counts findings by type, and `--all` lists every finding instead of the first 100.
+- A warning when WordPress asks search engines not to index it, which a staging setup such as Bedrock's often does.
+- The result of a publish says where it went, and how many of the URLs that failed were server errors of WordPress itself.
+
 ## [0.2.0] - 2026-11-25
 
 A release for extension authors, with a clearer first publish.

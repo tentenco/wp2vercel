@@ -7,6 +7,7 @@ namespace WP2Vercel\Deploy;
 use WP2Vercel\Build\Deadline;
 use WP2Vercel\Http\HttpClient;
 use WP2Vercel\Http\HttpResponse;
+use WP2Vercel\Http\RetryPolicy;
 use WP2Vercel\Output\Manifest;
 
 final class NetlifyDeployer implements Deployer
@@ -20,12 +21,21 @@ final class NetlifyDeployer implements Deployer
     private const DEFAULT_PAUSE_SECONDS = 10;
     private const LONGEST_PAUSE_SECONDS = 120;
 
+    private readonly RetryPolicy $retry;
+
     public function __construct(
         private readonly HttpClient $http,
         private readonly string $token,
         private readonly string $site,
         private readonly bool $production,
     ) {
+        $this->retry = new RetryPolicy(
+            attempts: self::MAX_PAUSES + 1,
+            firstDelaySeconds: self::DEFAULT_PAUSE_SECONDS,
+            growth: 1.0,
+            longestDelaySeconds: self::LONGEST_PAUSE_SECONDS,
+            longestServerDelaySeconds: self::LONGEST_PAUSE_SECONDS,
+        );
     }
 
     public function configurationError(): ?string
@@ -92,7 +102,7 @@ final class NetlifyDeployer implements Deployer
             120
         );
         $data = $response->json();
-        if ($response->status === 429 && ($paused = $this->pause($state, $response, $log)) !== null) {
+        if ($this->retry->shouldRetry($response) && ($paused = $this->pause($state, $response, $log)) !== null) {
             return $paused;
         }
         if (!$response->ok() || empty($data['id'])) {
@@ -107,6 +117,7 @@ final class NetlifyDeployer implements Deployer
         $state['admin_url'] = (string) ($data['admin_url'] ?? '');
         $state['files'] = count($files);
         $state['phase'] = 'prepare';
+        $state['pauses'] = 0;
         $log(sprintf('Netlify deploy created for %d files%s.', count($files), $this->production ? '' : ' as a draft'));
         return $this->afterPreparing($state, $data, $log);
     }
@@ -114,12 +125,13 @@ final class NetlifyDeployer implements Deployer
     private function prepare(array $state, callable $log): array
     {
         $response = $this->http->request('GET', $this->url('/deploys/' . rawurlencode((string) $state['id'])), $this->headers());
-        if (self::isBusy($response) && ($paused = $this->pause($state, $response, $log)) !== null) {
+        if ($this->retry->shouldRetry($response) && ($paused = $this->pause($state, $response, $log)) !== null) {
             return $paused;
         }
         if (!$response->ok()) {
             throw new DeployFailed('Netlify did not report the deploy (' . $response->describe() . ').');
         }
+        $state['pauses'] = 0;
         return $this->afterPreparing($state, $response->json(), $log);
     }
 
@@ -159,7 +171,7 @@ final class NetlifyDeployer implements Deployer
                 $content,
                 300
             );
-            if (self::isBusy($response) && ($paused = $this->pause($state, $response, $log)) !== null) {
+            if ($this->retry->shouldRetry($response) && ($paused = $this->pause($state, $response, $log)) !== null) {
                 return $paused;
             }
             if (!$response->ok()) {
@@ -196,33 +208,16 @@ final class NetlifyDeployer implements Deployer
         return $this->wait($state);
     }
 
-    private static function isBusy(HttpResponse $response): bool
-    {
-        return $response->status === 0 || $response->status === 429 || $response->status >= 500;
-    }
-
     private function pause(array $state, HttpResponse $response, callable $log): ?array
     {
         $state['pauses'] = (int) ($state['pauses'] ?? 0) + 1;
-        if ($state['pauses'] > self::MAX_PAUSES) {
+        if ($this->retry->exhausted($state['pauses'])) {
             return null;
         }
-        $seconds = self::pauseSeconds($response);
+        $seconds = $this->retry->delaySeconds($response, $state['pauses'], time());
         $state['wait_until'] = time() + $seconds;
         $log(sprintf('Netlify asked to slow down or did not answer (%s); the deploy goes on in %d seconds.', $response->describe(), $seconds));
         return $state;
-    }
-
-    private static function pauseSeconds(HttpResponse $response): int
-    {
-        $reset = (int) $response->header('x-ratelimit-reset');
-        $retryAfter = (int) $response->header('retry-after');
-        $seconds = match (true) {
-            $reset > time() => $reset - time() + 1,
-            $retryAfter > 0 => $retryAfter,
-            default => self::DEFAULT_PAUSE_SECONDS,
-        };
-        return min($seconds, self::LONGEST_PAUSE_SECONDS);
     }
 
     private function wait(array $state): array

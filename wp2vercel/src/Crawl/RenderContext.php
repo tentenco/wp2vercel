@@ -64,10 +64,19 @@ final class RenderContext
             $arguments['has_password'] = false;
             return $arguments;
         }, PHP_INT_MAX);
+        add_filter('wpseo_enable_xml_sitemap_transient_caching', '__return_false', PHP_INT_MAX);
+        add_filter('rank_math/sitemap/enable_caching', '__return_false', PHP_INT_MAX);
         if (!$settings->bool('include_author_archives')) {
             add_filter('wp_sitemaps_add_provider', static function ($provider, string $name) {
                 return $name === 'users' ? false : $provider;
             }, PHP_INT_MAX, 2);
+            add_filter('wpseo_sitemap_exclude_author', '__return_empty_array', PHP_INT_MAX);
+            add_filter('option_wpseo_titles', static function ($titles) {
+                return is_array($titles) ? ['disable-author' => true, 'noindex-author-wpseo' => true] + $titles : $titles;
+            }, PHP_INT_MAX);
+            add_filter('option_rank-math-options-sitemap', static function ($options) {
+                return is_array($options) ? ['authors_sitemap' => 'off'] + $options : $options;
+            }, PHP_INT_MAX);
         }
         add_action('template_redirect', static function (): void {
             $post = is_singular() ? get_queried_object() : null;

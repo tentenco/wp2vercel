@@ -9,6 +9,7 @@ use WP2Vercel\Build\Build;
 use WP2Vercel\Build\BuildFailed;
 use WP2Vercel\Build\BuildRunner;
 use WP2Vercel\Crawl\Queue;
+use WP2Vercel\Scan\LeakScanner;
 use WP2Vercel\Secrets;
 use WP2Vercel\Settings;
 use WP_CLI;
@@ -58,9 +59,43 @@ final class Command
                 'post_ids' => $postIds,
             ], false);
         } catch (BuildFailed $error) {
-            WP_CLI::error($error->getMessage());
+            $active = $this->runner->builds()->active();
+            WP_CLI::error($active === null ? $error->getMessage() : $error->getMessage() . ' Continue it with "wp wp2vercel resume", or stop it with "wp wp2vercel cancel".');
         }
 
+        $this->finishInForeground($build, $flags);
+    }
+
+    /**
+     * Continues the publish that is still running, for example after the server or its container was stopped.
+     *
+     * [--fail-on-leak]
+     * : Exit with an error when the leak scan reports findings.
+     *
+     * ## EXAMPLES
+     *
+     *     wp wp2vercel resume
+     *
+     * @when after_wp_load
+     */
+    public function resume(array $arguments, array $flags): void
+    {
+        $active = $this->runner->builds()->active();
+        if ($active === null) {
+            WP_CLI::error('No publish is running.');
+        }
+        if ($active->isWaiting()) {
+            WP_CLI::error(sprintf('Publish #%d is paused and waiting: %s.', $active->id, (string) ($active->state['waiting']['reason'] ?? 'paused')));
+        }
+        $this->runner->logger()->listen(static function (string $level, string $message): void {
+            $level === 'info' ? WP_CLI::log($message) : WP_CLI::warning($message);
+        });
+        WP_CLI::log(sprintf('Continuing publish #%d at the step "%s".', $active->id, $active->step));
+        $this->finishInForeground($active, $flags);
+    }
+
+    private function finishInForeground(Build $build, array $flags): void
+    {
         $build = $this->runner->runToCompletion($build->id);
         $this->runner->logger()->listen(null);
 
@@ -100,7 +135,9 @@ final class Command
                 'saved' => $counts[Queue::FETCHED],
                 'failed' => $counts[Queue::FAILED],
                 'leaks' => (int) ($build->state['scan']['total'] ?? 0),
-                'message' => $build->message,
+                'message' => $build->idleSeconds(time()) >= 600
+                    ? sprintf('No progress for %d minutes. Continue it with "wp wp2vercel resume" or stop it with "wp wp2vercel cancel".', intdiv($build->idleSeconds(time()), 60))
+                    : $build->message,
             ];
         }
         Utils\format_items($flags['format'] ?? 'table', $rows, ['id', 'type', 'status', 'step', 'saved', 'failed', 'leaks', 'message']);
@@ -108,6 +145,12 @@ final class Command
 
     /**
      * Lists leak scan findings of the latest publish run.
+     *
+     * [--summary]
+     * : Totals by type instead of single findings.
+     *
+     * [--all]
+     * : Scan the files of the latest publish again and list every finding, not only the first 100.
      *
      * [--format=<format>]
      * : table, json, csv or yaml.
@@ -117,7 +160,50 @@ final class Command
     public function leaks(array $arguments, array $flags): void
     {
         $build = $this->runner->builds()->latest(1)[0] ?? null;
-        Utils\format_items($flags['format'] ?? 'table', $build?->state['scan']['findings'] ?? [], ['type', 'file', 'line', 'excerpt']);
+        $format = $flags['format'] ?? 'table';
+        $scan = (array) ($build?->state['scan'] ?? []);
+        $total = (int) ($scan['total'] ?? 0);
+        $findings = Utils\get_flag_value($flags, 'all', false) && $build !== null ? $this->rescan($build) : (array) ($scan['findings'] ?? []);
+
+        if (Utils\get_flag_value($flags, 'summary', false)) {
+            $counts = (array) ($scan['by_type'] ?? []);
+            if ($counts === [] || Utils\get_flag_value($flags, 'all', false)) {
+                $counts = array_count_values(array_map(static fn(array $finding): string => (string) ($finding['type'] ?? ''), $findings));
+            }
+            arsort($counts);
+            $rows = [];
+            foreach ($counts as $type => $count) {
+                $rows[] = ['type' => $type, 'findings' => $count];
+            }
+            Utils\format_items($format, $rows, ['type', 'findings']);
+            return;
+        }
+
+        Utils\format_items($format, $findings, ['type', 'file', 'line', 'excerpt']);
+        if ($format === 'table' && count($findings) < $total) {
+            WP_CLI::log(sprintf('Showing %d of %d findings. Use --all for every finding, or --summary for totals by type.', count($findings), $total));
+        }
+    }
+
+    private function rescan(Build $build): array
+    {
+        $environment = $this->runner->environment();
+        $root = $environment->root($build);
+        if (!is_dir($environment->directory->site($root))) {
+            $root = $environment->directory->root(0, false);
+        }
+        $site = $environment->directory->site($root);
+        $scanner = new LeakScanner($environment->privateOrigins(), PHP_INT_MAX, (array) apply_filters('wp2vercel_scan_rules', [], $build));
+        $findings = [];
+        foreach ($environment->directory->files($root) as $file) {
+            foreach ($scanner->scanFile($file, $site . '/' . $file) as $finding) {
+                $reported = apply_filters('wp2vercel_scan_finding', $finding->toArray(), $build);
+                if (is_array($reported)) {
+                    $findings[] = $reported;
+                }
+            }
+        }
+        return $findings;
     }
 
     /**

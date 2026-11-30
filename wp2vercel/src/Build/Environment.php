@@ -15,6 +15,7 @@ use WP2Vercel\Deploy\NetlifyDeployer;
 use WP2Vercel\Deploy\VercelDeployer;
 use WP2Vercel\Extract\LinkExtractor;
 use WP2Vercel\Http\WordPressHttpClient;
+use WP2Vercel\Http\WordPressParallelHttpClient;
 use WP2Vercel\Output\Manifest;
 use WP2Vercel\Output\SiteDirectory;
 use WP2Vercel\Rewrite\UrlRewriter;
@@ -89,19 +90,44 @@ final class Environment
     {
         if ($this->filter === null) {
             global $wp_rewrite;
-            $authorBase = $this->settings->bool('include_author_archives')
-                ? null
-                : trim($this->homePath() . '/' . ($wp_rewrite->author_base ?? 'author'), '/');
+            $authorBase = $this->settings->bool('include_author_archives') ? null : self::authorArchiveBase($wp_rewrite);
             $this->filter = new UrlFilter(
                 $this->settings->lines('exclude_patterns'),
                 $this->settings->bool('include_feeds'),
                 $authorBase,
                 $this->homePath(),
                 self::otherSitePaths(),
-                array_keys($this->assetFolders())
+                array_keys($this->assetFolders()),
+                self::languagePrefixes()
             );
         }
         return $this->filter;
+    }
+
+    private static function authorArchiveBase(mixed $rewrite): string
+    {
+        $permastruct = is_object($rewrite) && method_exists($rewrite, 'get_author_permastruct') ? (string) $rewrite->get_author_permastruct() : '';
+        $base = str_contains($permastruct, '%author%')
+            ? (string) strstr($permastruct, '%author%', true)
+            : (string) ($rewrite->author_base ?? 'author');
+        return trim($base, '/');
+    }
+
+    private static function languagePrefixes(): array
+    {
+        $prefixes = [];
+        $wpml = apply_filters('wpml_active_languages', null, ['skip_missing' => 0]);
+        if (is_array($wpml)) {
+            $prefixes = array_merge($prefixes, array_keys($wpml));
+        }
+        if (function_exists('pll_languages_list')) {
+            $prefixes = array_merge($prefixes, (array) pll_languages_list(['fields' => 'slug']));
+        }
+        $translatePress = get_option('trp_settings');
+        if (is_array($translatePress) && is_array($translatePress['url-slugs'] ?? null)) {
+            $prefixes = array_merge($prefixes, array_values($translatePress['url-slugs']));
+        }
+        return array_values(array_unique(array_filter(array_map('strval', $prefixes))));
     }
 
     private static function otherSitePaths(): array
@@ -184,11 +210,12 @@ final class Environment
                 $this->settings->string('github_directory')
             ),
             Settings::TARGET_VERCEL => new VercelDeployer(
-                $http,
+                new WordPressParallelHttpClient($http),
                 $this->secrets->get('vercel_token'),
                 $this->settings->string('vercel_project'),
                 $this->settings->string('vercel_team_id'),
-                $this->settings->bool('vercel_production')
+                $this->settings->bool('vercel_production'),
+                (int) apply_filters('wp2vercel_vercel_upload_concurrency', VercelDeployer::DEFAULT_CONCURRENCY)
             ),
             Settings::TARGET_NETLIFY => new NetlifyDeployer(
                 $http,

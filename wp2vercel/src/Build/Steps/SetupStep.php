@@ -9,6 +9,7 @@ use WP2Vercel\Build\BuildFailed;
 use WP2Vercel\Build\Deadline;
 use WP2Vercel\Build\Environment;
 use WP2Vercel\Crawl\RenderContext;
+use WP2Vercel\Crawl\UrlFilter;
 use WP2Vercel\Settings;
 use WP2Vercel\Url\ContentKind;
 
@@ -61,6 +62,12 @@ final class SetupStep implements Step
         ));
         if ($environment->production === null) {
             $environment->logger->warning($build->id, 'No public site address is set. Canonical tags, social tags and sitemaps will use root-relative URLs.');
+        }
+        if ((string) get_option('blog_public') === '0') {
+            $environment->logger->warning($build->id, __('This WordPress asks search engines not to index it (Settings → Reading, or a staging setting such as WP_ENV in Bedrock), so every published page carries noindex. Turn that off before publishing the site that visitors and search engines should see.', 'wp2vercel'));
+        }
+        foreach (UrlFilter::invalidRegexLines($environment->settings->lines('exclude_patterns')) as $line) {
+            $environment->logger->warning($build->id, sprintf(__('The exclude pattern %s looks like a regular expression but is not valid, so it is matched as plain text.', 'wp2vercel'), $line));
         }
 
         return true;

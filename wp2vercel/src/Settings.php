@@ -139,7 +139,7 @@ final class Settings
             'deploy_target' => in_array($value, self::TARGETS, true) ? $value : self::TARGET_NONE,
             'github_repository' => self::repositoryName($value),
             'github_branch', 'github_base_branch' => preg_match(self::BRANCH_NAME, trim($value)) === 1 ? trim($value) : (string) $default,
-            'github_directory' => trim(preg_replace('~[^A-Za-z0-9_.\-/]~', '', $value) ?? '', '/'),
+            'github_directory' => self::repositoryFolder($value),
             'vercel_project' => strtolower(preg_replace('~[^A-Za-z0-9_.\-]~', '', $value) ?? ''),
             'vercel_team_id' => preg_replace('~[^A-Za-z0-9_\-]~', '', $value) ?? '',
             'netlify_site' => self::netlifySite($value),
@@ -152,6 +152,16 @@ final class Settings
     {
         $value = trim($value);
         return preg_match('~^[a-z0-9\-]+(\.[a-z0-9\-]+)+(:\d+)?(/.*)?$~i', $value) === 1 ? 'https://' . $value : $value;
+    }
+
+    private static function repositoryFolder(string $value): string
+    {
+        $segments = explode('/', preg_replace('~[^A-Za-z0-9_.\-/]~', '', $value) ?? '');
+        $usable = array_filter(
+            $segments,
+            static fn(string $segment): bool => trim($segment, '.') !== '' && preg_match('~^(?:\.git[. ]*|git\~1)$~i', $segment) !== 1
+        );
+        return implode('/', $usable);
     }
 
     private static function repositoryName(string $value): string

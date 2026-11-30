@@ -4,7 +4,7 @@ Tags: static site, vercel, github, security, headless
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.2.0
+Stable tag: 0.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,16 @@ The screen talks to WordPress through the REST API, under `/wp-json/wp2vercel/v1
 Open Tools → Site Health → Info and use "Copy site info to clipboard". The WP2Vercel section lists the version, the publish target, the settings that matter and the result of the latest publish. Tokens are never part of it, and the addresses of the private WordPress are left out of the copied text.
 
 == Changelog ==
+
+= 0.2.1 =
+* Security: on sites with a language prefix in the address (WPML, Polylang, TranslatePress), the REST API, the admin area and author archives under that prefix are no longer published. Author sitemaps of Yoast SEO, Rank Math and WordPress are left out too.
+* GitHub: publishes with a git push instead of one API call per file, so large first publishes finish in minutes and are not stopped by GitHub's hourly limits. An interrupted publish goes on where it stopped. Empty repositories work. Files of 100 MB or more are left out and named in the log.
+* GitHub, Vercel and Netlify: network errors and server errors are tried again with growing pauses. Vercel uploads run eight at a time.
+* Pages no longer count as changed on every publish because of WordPress nonces or generator tags.
+* Private addresses written with doubled escaping in JSON are rewritten.
+* The first step warns when WordPress asks search engines not to index the site, and names Exclude lines that look like a regular expression but are not valid.
+* WP-CLI: `wp wp2vercel resume` continues a publish after the server stopped; `wp wp2vercel status` says when a publish has made no progress; `wp wp2vercel leaks --summary` and `--all` show totals and every finding.
+* The publish result names where the site was published, and **Export only** is a smaller link so it is not chosen by mistake.
 
 = 0.2.0 =
 * Extensions can add build steps, pause a publish until it is resumed, change `vercel.json` and register their own stored secrets.

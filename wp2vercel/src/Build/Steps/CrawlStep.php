@@ -13,6 +13,7 @@ use WP2Vercel\Crawl\Queue;
 use WP2Vercel\Crawl\QueueItem;
 use WP2Vercel\Output\SiteMeta;
 use WP2Vercel\Redirects\RedirectRule;
+use WP2Vercel\Rewrite\PageCleanup;
 use WP2Vercel\Url\ContentKind;
 use WP2Vercel\Url\UrlResolver;
 
@@ -184,6 +185,9 @@ final class CrawlStep implements Step
 
     private function finished(Build $build, string $content, ContentKind $kind, string $file): string
     {
+        if ($kind === ContentKind::Html) {
+            $content = PageCleanup::apply($content);
+        }
         $filtered = apply_filters('wp2vercel_output', $content, $kind->value, $file, $build);
         return is_string($filtered) ? $filtered : $content;
     }

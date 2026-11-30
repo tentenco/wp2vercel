@@ -25,7 +25,7 @@ WP2Vercel は WordPress プラグインです。サイトを静的ファイル�
 
 1. WP2Vercel は、公開済みの投稿、固定ページ、アーカイブをすべてデータベースから列挙し、サーバーの内部から 1 つずつ取得します。どこからもリンクされていないページも書き出します。
 2. 各ページとアセットをファイルとして保存します。非公開の WordPress アドレスが出てくる箇所はすべて書き換えます。サイト内リンクはルート相対になり、canonical タグ、ソーシャルタグ、サイトマップには設定した公開アドレスを使います。
-3. リダイレクトは `vercel.json` の実際の `301` / `302` ルールになります。WordPress 本体のほか、Redirection、Yoast SEO Premium、Rank Math、Safe Redirect Manager、Simple 301 Redirects から読み取ります。
+3. リダイレクトは `vercel.json` の実際の `301` / `302` ルールになります。WordPress 本体のほか、Redirection、Yoast SEO Premium、Rank Math、Safe Redirect Manager、Simple 301 Redirects から読み取ります。PHP コードで行うリダイレクト（must-use プラグインやテーマ内のものなど）は読み取れないため、Settings タブの **Extra redirects** 欄に追加してください。
 4. リークスキャンが、完成したファイルに非公開アドレスや公開すべきでない種類のファイルが含まれていないかを確認し、該当するファイルと行を報告します。
 5. 結果は GitHub ブランチへの 1 つのコミットとして、または Vercel API 経由のデプロイとして送り出します。行うのはアウトバウンドのリクエストだけなので、WordPress がインターネットからの接続を受け付ける必要はありません。
 
@@ -62,7 +62,7 @@ wp plugin install https://github.com/tentenco/wp2vercel/releases/latest/download
 ## クイックスタート
 
 1. **WP2Vercel → Settings** を開き、公開サイトのアドレス（例: `https://www.example.com`）を入力します。
-2. 公開先を選び、トークンを追加します。GitHub の場合は、公開先のリポジトリ 1 つだけに *Contents: Read and write* を許可した fine-grained トークンを作成します。
+2. 公開先を選び、トークンを追加します。GitHub の場合は、公開先のリポジトリ 1 つだけに *Contents: Read and write* を許可した fine-grained トークンを作成します。トークンはリポジトリを所有するアカウントまたは Organization のもとで作成してください。トークンは作成時に選んだ所有者のリポジトリにしかアクセスできません。Organization では所有者の承認が必要な場合があり、承認されるまで GitHub では pending と表示され、リポジトリは 404 を返します。リポジトリは空でもかまいません。
 3. サーバーが自分自身の公開アドレスに到達できない場合（Docker 環境やゼロトラストゲートウェイの背後ではよくあります）は、取得用アドレス（fetch address）を `http://localhost` のような到達できるアドレスに設定します。
 4. **Save and test connection**（保存して接続をテスト）を選択します。
 5. **Publish** タブを開き、**Publish site**（サイトを公開）を選択します。最初の公開が成功するまで、このタブには対応が必要な項目（基本のパーマリンク設定や、サーバーから到達できないアドレスなど）が表示されます。
@@ -79,7 +79,10 @@ wp wp2vercel publish --post=42,57       # 指定した投稿だけを既存の�
 wp wp2vercel publish --skip-deploy      # 書き出しのみ、プッシュしない
 wp wp2vercel publish --fail-on-leak     # スキャンで検出があればエラーで終了
 wp wp2vercel status                     # 最近のビルド
-wp wp2vercel leaks                      # 直近のビルドの検出結果
+wp wp2vercel resume                     # 止まった公開を続行（サーバーやコンテナが停止したあとなど）
+wp wp2vercel leaks                      # 直近のビルドの検出結果（最初の 100 件）
+wp wp2vercel leaks --summary            # 種類ごとの件数
+wp wp2vercel leaks --all                # 直近の出力を再スキャンしてすべて表示
 wp wp2vercel failures                   # 保存できなかった URL
 wp wp2vercel config set production_url https://www.example.com
 wp wp2vercel test                       # 公開先への接続をテスト
@@ -111,8 +114,9 @@ define('WP2VERCEL_FETCH_BASIC_AUTH_PASSWORD', '…');
 
 このリリースの制限:
 
-- GitHub と Vercel への公開処理は、ドキュメントに記載された API レスポンスに対する自動テストでカバーしています。幅広い実アカウントでの検証はまだ行っていません。
-- マルチサイト、サブディレクトリに設置した WordPress、WPML と Polylang、ページビルダーを使った大規模サイトはテストしていません。
+- GitHub への公開は HTTPS 経由の git push で行い、実際の GitHub リポジトリで検証しました。Fine-grained トークンでの公開はまだ試していません。Vercel への公開処理は、ドキュメントに記載された API レスポンスに対する自動テストでカバーしています。
+- GitHub は 100 MB 以上のファイルを受け付けません。そのようなファイルは GitHub への公開から除外され、ログに記録されます。
+- WPML とサブディレクトリに設置した WordPress（Bedrock）は、投稿数 1,000 件を超える 2 つのサイトで実地テストしました。マルチサイトとページビルダーを使った大規模サイトはテストしていません。
 - Vercel が `vercel.json` で受け付けるルートは 2,048 件までです。リダイレクトがこれを超えると、プラグインが警告します。
 
 ## エディション

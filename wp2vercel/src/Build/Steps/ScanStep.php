@@ -33,7 +33,7 @@ final class ScanStep implements Step
         $site = $environment->directory->site($root);
         $files = $environment->directory->files($root);
         $scan = $build->state['scan'] ?? ['cursor' => 0, 'total' => 0, 'findings' => []];
-        $scan += ['form_pages' => [], 'form_pages_total' => 0];
+        $scan += ['form_pages' => [], 'form_pages_total' => 0, 'by_type' => []];
         $scanner = new LeakScanner($environment->privateOrigins(), 200, (array) apply_filters('wp2vercel_scan_rules', [], $build));
         $forms = apply_filters('wp2vercel_report_forms', true, $build) ? new FormFinder($environment->settings->string('production_url')) : null;
 
@@ -51,6 +51,8 @@ final class ScanStep implements Step
                     continue;
                 }
                 $scan['total']++;
+                $type = (string) ($reported['type'] ?? '');
+                $scan['by_type'][$type] = ($scan['by_type'][$type] ?? 0) + 1;
                 if (count($scan['findings']) < self::STORED_FINDINGS) {
                     $scan['findings'][] = $reported;
                 }

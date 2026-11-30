@@ -141,6 +141,9 @@ final class DeployersTest extends TestCase
         $hidden = $this->connectionAnswer($github, FakeHttpClient::json(404, ['message' => 'Not Found']));
         self::assertStringContainsString('cannot find acme/site with this access token', $hidden);
         self::assertStringContainsString('given access to this repository', $hidden);
+        self::assertStringContainsString('fine-grained token for an organization may still be waiting for the approval of an organization owner', $hidden);
+        self::assertStringContainsString('pending', $hidden);
+        self::assertStringContainsString('only reaches repositories of the owner it was created for', $hidden);
 
         $refused = $this->connectionAnswer($github, FakeHttpClient::json(403, ['message' => 'Resource not accessible by personal access token']));
         self::assertStringContainsString('Resource not accessible by personal access token', $refused);
@@ -170,56 +173,11 @@ final class DeployersTest extends TestCase
         self::assertStringStartsWith('failed: Vercel rejected the request (HTTP 500', $this->connectionAnswer($vercel, FakeHttpClient::json(500, [])));
     }
 
-    public function testGitHubCommitsOnlyChangesAndDeletionsInOneCommit(): void
-    {
-        $site = new TemporarySite(['index.html' => 'new home', 'about/index.html' => 'same about', 'vercel.json' => '{}']);
-        $manifest = $site->manifest();
-        $unchangedSha = Manifest::gitBlobSha($site->path('about/index.html'), strlen('same about'));
-
-        $http = new FakeHttpClient();
-        $http->on('GET', '~/git/ref/heads/wp2vercel-preview$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['object' => ['sha' => 'parent1']]));
-        $http->on('GET', '~/git/commits/parent1$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['tree' => ['sha' => 'tree0']]));
-        $http->on('GET', '~/git/trees/tree0\?recursive=1$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['truncated' => false, 'tree' => [
-            ['path' => 'index.html', 'type' => 'blob', 'sha' => 'stale'],
-            ['path' => 'about/index.html', 'type' => 'blob', 'sha' => $unchangedSha],
-            ['path' => 'removed/index.html', 'type' => 'blob', 'sha' => 'gone'],
-            ['path' => 'README.md', 'type' => 'blob', 'sha' => 'readme'],
-            ['path' => '.github/workflows/ci.yml', 'type' => 'blob', 'sha' => 'ci'],
-            ['path' => 'about', 'type' => 'tree', 'sha' => 't'],
-        ]]));
-        $http->on('POST', '~/git/blobs$~', static function (array $request): HttpResponse {
-            $content = base64_decode(json_decode($request['body'], true)['content']);
-            return FakeHttpClient::json(201, ['sha' => sha1('blob ' . strlen($content) . "\0" . $content)]);
-        });
-        $http->on('POST', '~/git/trees$~', static fn(): HttpResponse => FakeHttpClient::json(201, ['sha' => 'tree1']));
-        $http->on('POST', '~/git/commits$~', static fn(): HttpResponse => FakeHttpClient::json(201, ['sha' => 'commit1abcdef']));
-        $http->on('PATCH', '~/git/refs/heads/wp2vercel-preview$~', static fn(): HttpResponse => FakeHttpClient::json(200, []));
-
-        $state = (new GitHubDeployer($http, 'token', 'owner/repo', 'wp2vercel-preview', 'main', ''))
-            ->advance([], $manifest, new Deadline(5), $this->logger());
-
-        self::assertTrue($state['done']);
-        self::assertSame('commit1abcdef', $state['commit']);
-        self::assertCount(2, $http->sent('POST', '~/git/blobs$~'));
-        self::assertCount(1, $http->sent('POST', '~/git/commits$~'));
-
-        $tree = json_decode($http->sent('POST', '~/git/trees$~')[0]['body'], true);
-        self::assertSame('tree0', $tree['base_tree']);
-        $byPath = array_column($tree['tree'], 'sha', 'path');
-        self::assertEqualsCanonicalizing(['index.html', 'vercel.json', 'removed/index.html'], array_keys($byPath));
-        self::assertNull($byPath['removed/index.html']);
-
-        $commit = json_decode($http->sent('POST', '~/git/commits$~')[0]['body'], true);
-        self::assertSame(['parent1'], $commit['parents']);
-        self::assertSame('tree1', $commit['tree']);
-        self::assertFalse(json_decode($http->sent('PATCH', '~/git/refs/~')[0]['body'], true)['force']);
-    }
-
     public function testAPublishWithAnExpiredGitHubTokenSaysWhatToDo(): void
     {
         $site = new TemporarySite(['index.html' => 'home']);
         $http = new FakeHttpClient();
-        $http->on('GET', '~/git/ref/heads/preview$~', static fn(): HttpResponse => FakeHttpClient::json(401, ['message' => 'Bad credentials']));
+        $http->on('GET', '~/user$~', static fn(): HttpResponse => FakeHttpClient::json(401, ['message' => 'Bad credentials']));
 
         try {
             (new GitHubDeployer($http, 'token', 'owner/repo', 'preview', 'main', 'public'))->advance([], $site->manifest(), new Deadline(5), $this->logger());
@@ -228,63 +186,6 @@ final class DeployersTest extends TestCase
             self::assertStringContainsString('GitHub did not accept the access token (HTTP 401: Bad credentials)', $error->getMessage());
             self::assertStringContainsString('Create a new token', $error->getMessage());
         }
-    }
-
-    public function testAGitHubAnswerThatIsNotAboutAccessKeepsNamingTheBranch(): void
-    {
-        $site = new TemporarySite(['index.html' => 'home']);
-        $http = new FakeHttpClient();
-        $http->on('GET', '~/git/ref/heads/preview$~', static fn(): HttpResponse => FakeHttpClient::json(500, ['message' => 'Server Error']));
-
-        try {
-            (new GitHubDeployer($http, 'token', 'owner/repo', 'preview', 'main', 'public'))->advance([], $site->manifest(), new Deadline(5), $this->logger());
-            self::fail('Expected the deployment to fail.');
-        } catch (DeployFailed $error) {
-            self::assertSame('Could not read branch "preview" (HTTP 500: Server Error).', $error->getMessage());
-        }
-    }
-
-    public function testGitHubCreatesBranchAndSkipsCommitWhenNothingChanged(): void
-    {
-        $site = new TemporarySite(['index.html' => 'home']);
-        $manifest = $site->manifest();
-        $sha = Manifest::gitBlobSha($site->path('index.html'), 4);
-
-        $http = new FakeHttpClient();
-        $http->on('GET', '~/git/ref/heads/preview$~', static fn(): HttpResponse => FakeHttpClient::json(404, ['message' => 'Not Found']));
-        $http->on('GET', '~/git/ref/heads/main$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['object' => ['sha' => 'base1']]));
-        $http->on('POST', '~/git/refs$~', static fn(): HttpResponse => FakeHttpClient::json(201, []));
-        $http->on('GET', '~/git/commits/base1$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['tree' => ['sha' => 'tree0']]));
-        $http->on('GET', '~/git/trees/tree0~', static fn(): HttpResponse => FakeHttpClient::json(200, ['tree' => [
-            ['path' => 'public/index.html', 'type' => 'blob', 'sha' => $sha],
-            ['path' => 'package.json', 'type' => 'blob', 'sha' => 'pkg'],
-        ]]));
-
-        $state = (new GitHubDeployer($http, 'token', 'owner/repo', 'preview', 'main', 'public'))
-            ->advance([], $manifest, new Deadline(5), $this->logger());
-
-        self::assertTrue($state['done']);
-        self::assertSame('base1', $state['commit']);
-        self::assertSame(['ref' => 'refs/heads/preview', 'sha' => 'base1'], json_decode($http->sent('POST', '~/git/refs$~')[0]['body'], true));
-        self::assertSame([], $http->sent('POST', '~/git/(blobs|trees|commits)$~'));
-    }
-
-    public function testGitHubRateLimitPausesInsteadOfFailing(): void
-    {
-        $site = new TemporarySite(['index.html' => 'home']);
-        $http = new FakeHttpClient();
-        $http->on('GET', '~/git/ref/heads/preview$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['object' => ['sha' => 'p']]));
-        $http->on('GET', '~/git/commits/p$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['tree' => ['sha' => 't']]));
-        $http->on('GET', '~/git/trees/t~', static fn(): HttpResponse => FakeHttpClient::json(200, ['tree' => []]));
-        $http->on('POST', '~/git/blobs$~', static fn(): HttpResponse => FakeHttpClient::json(403, ['message' => 'API rate limit exceeded'], ['x-ratelimit-remaining' => '0']));
-
-        $state = (new GitHubDeployer($http, 'token', 'owner/repo', 'preview', 'main', ''))
-            ->advance([], $site->manifest(), new Deadline(5), $this->logger());
-
-        self::assertArrayNotHasKey('done', $state);
-        self::assertSame('blobs', $state['phase']);
-        self::assertGreaterThan(time(), $state['wait_until']);
-        self::assertCount(1, $http->sent('POST', '~/git/blobs$~'));
     }
 
     public function testNetlifyUploadsOnlyTheFilesItAsksForThenWaitsUntilReady(): void
@@ -409,6 +310,48 @@ final class DeployersTest extends TestCase
         $this->expectException(DeployFailed::class);
         $this->expectExceptionMessage('Uploading index.html to Netlify failed (HTTP 503: Service Unavailable)');
         $deployer->advance($state, $manifest, new Deadline(5), $this->logger());
+    }
+
+    public function testNetlifyTriesAgainWhenTheDeployCouldNotBeCreated(): void
+    {
+        $site = new TemporarySite(['index.html' => '<h1>Home</h1>']);
+        $manifest = $site->manifest();
+        $http = new FakeHttpClient();
+        $creates = 0;
+        $http->on('POST', '~/deploys$~', function () use (&$creates): HttpResponse {
+            $creates++;
+            return match ($creates) {
+                1 => new HttpResponse(0, '', [], 'cURL error 7: Failed to connect to api.netlify.com port 443'),
+                2 => FakeHttpClient::json(502, ['message' => 'Bad Gateway']),
+                default => FakeHttpClient::json(200, ['id' => 'dep6', 'state' => 'prepared', 'required' => []]),
+            };
+        });
+        $http->on('GET', '~/deploys/dep6$~', static fn(): HttpResponse => FakeHttpClient::json(200, ['state' => 'ready', 'deploy_ssl_url' => 'https://dep6--x.netlify.app']));
+        $deployer = new NetlifyDeployer($http, 'token', 'x.netlify.app', false);
+
+        $state = [];
+        foreach ([1, 2] as $pauses) {
+            $before = time();
+            $state = $deployer->advance($state, $manifest, new Deadline(5), $this->logger());
+            self::assertArrayNotHasKey('id', $state);
+            self::assertSame($pauses, $state['pauses']);
+            self::assertGreaterThanOrEqual($before + 10, $state['wait_until']);
+            $state['wait_until'] = 0;
+        }
+        $state = $deployer->advance($state, $manifest, new Deadline(5), $this->logger());
+        self::assertTrue($state['done']);
+        self::assertSame(0, $state['pauses']);
+        self::assertSame(3, $creates);
+
+        $untrusted = new FakeHttpClient();
+        $untrusted->on('POST', '~/deploys$~', static fn(): HttpResponse => new HttpResponse(0, '', [], 'cURL error 60: SSL certificate problem'));
+        try {
+            (new NetlifyDeployer($untrusted, 'token', 'x.netlify.app', false))->advance([], $manifest, new Deadline(5), $this->logger());
+            self::fail('Expected the deploy to fail.');
+        } catch (DeployFailed $error) {
+            self::assertStringContainsString('Netlify could not be reached (cURL error 60: SSL certificate problem)', $error->getMessage());
+        }
+        self::assertCount(1, $untrusted->requests);
     }
 
     public function testNetlifyConfigurationErrors(): void

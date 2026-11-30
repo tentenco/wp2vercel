@@ -25,7 +25,7 @@ WP2Vercel 是一款 WordPress 外掛，會把你的網站匯出成靜態檔案�
 
 1. WP2Vercel 從資料庫列出所有已發布的文章、頁面和彙整頁，再從伺服器內部逐一擷取。沒有任何連結指向的頁面也會匯出。
 2. 每個頁面和資源都會儲存成檔案。所有出現 WordPress 私有網址的地方都會改寫。站內連結改為根相對路徑，canonical 標籤、社群標籤和網站地圖（sitemap）則使用你設定的公開網址。
-3. 轉址會成為 `vercel.json` 裡真正的 `301` 和 `302` 規則，來源是 WordPress 本身，以及 Redirection、Yoast SEO Premium、Rank Math、Safe Redirect Manager 和 Simple 301 Redirects。
+3. 轉址會成為 `vercel.json` 裡真正的 `301` 和 `302` 規則，來源是 WordPress 本身，以及 Redirection、Yoast SEO Premium、Rank Math、Safe Redirect Manager 和 Simple 301 Redirects。寫在 PHP 程式碼裡的轉址（例如 must-use 外掛或佈景主題裡的）讀不到，請把它們加到 Settings 分頁的 **Extra redirects** 欄位。
 4. 洩漏掃描會檢查產出的檔案，找出私有網址和不該公開的檔案類型，並回報所在的檔案與行號。
 5. 成果會以 GitHub 分支上的一個 commit 送出，或透過 Vercel API 建立一次部署。過程中只會發出對外請求，所以 WordPress 不必接受來自網際網路的連線。
 
@@ -62,7 +62,7 @@ wp plugin install https://github.com/tentenco/wp2vercel/releases/latest/download
 ## 快速上手
 
 1. 開啟 **WP2Vercel → Settings**，輸入公開的網站網址，例如 `https://www.example.com`。
-2. 選擇發布位置並加入權杖。使用 GitHub 時，請建立 fine-grained 權杖，只針對你要發布的那一個儲存庫授予 *Contents: Read and write* 權限。
+2. 選擇發布位置並加入權杖。使用 GitHub 時，請建立 fine-grained 權杖，只針對你要發布的那一個儲存庫授予 *Contents: Read and write* 權限。權杖要建立在擁有該儲存庫的帳號或組織底下，權杖只能存取建立時所選擁有者的儲存庫。組織可能需要管理員先核准權杖，核准前 GitHub 會顯示 pending，儲存庫則回應 404。儲存庫可以是空的。
 3. 如果伺服器連不到自己的公開網址（在 Docker 裡或零信任閘道後方很常見），請把擷取網址（fetch address）設成伺服器連得到的位址，例如 `http://localhost`。
 4. 按下 **Save and test connection**（儲存並測試連線）。
 5. 開啟 **Publish** 分頁，按下 **Publish site**（發布網站）。第一次發布成功之前，這個分頁會列出還需要處理的項目，例如純文字固定網址，或伺服器連不到的位址。
@@ -79,7 +79,10 @@ wp wp2vercel publish --post=42,57       # 只發布這些文章，寫入現有�
 wp wp2vercel publish --skip-deploy      # 只匯出，不推送
 wp wp2vercel publish --fail-on-leak     # 掃描有發現時以錯誤結束
 wp wp2vercel status                     # 最近的建置
-wp wp2vercel leaks                      # 上一次建置的掃描結果
+wp wp2vercel resume                     # 繼續中斷的發布，例如伺服器或容器停過之後
+wp wp2vercel leaks                      # 上一次建置的掃描結果（前 100 筆）
+wp wp2vercel leaks --summary            # 依類型統計的掃描結果
+wp wp2vercel leaks --all                # 重新掃描上一次的輸出，列出全部結果
 wp wp2vercel failures                   # 無法儲存的網址
 wp wp2vercel config set production_url https://www.example.com
 wp wp2vercel test                       # 測試與發布目標的連線
@@ -111,8 +114,9 @@ define('WP2VERCEL_FETCH_BASIC_AUTH_PASSWORD', '…');
 
 這個版本的限制：
 
-- GitHub 和 Vercel 的發布功能有自動化測試，測試依據是文件記載的 API 回應。目前還沒有在各種不同的真實帳號上驗證過。
-- 多站網路（Multisite）、安裝在子目錄的 WordPress、WPML 和 Polylang，以及使用頁面編輯器（page builder）的大型網站都尚未測試。
+- 發布到 GitHub 時透過 HTTPS 執行 git push，已在真實的 GitHub 儲存庫上驗證過。還沒用細部權限權杖（fine-grained token）試過。Vercel 的發布功能有自動化測試，測試依據是文件記載的 API 回應。
+- GitHub 不接受 100 MB 以上的檔案。這類檔案不會發布到 GitHub，並會記在日誌裡。
+- WPML 和安裝在子目錄的 WordPress（Bedrock）已在兩個文章數超過 1,000 篇的網站上實地測試過。多站網路（Multisite）和使用頁面編輯器（page builder）的大型網站尚未測試。
 - Vercel 的 `vercel.json` 最多接受 2,048 條路由。轉址數量超過時，外掛會提出警告。
 
 ## 版本比較

@@ -137,6 +137,14 @@ add_filter('wp2vercel_vercel_config', function (array $config, $build): array {
 }, 10, 2);
 ```
 
+### `wp2vercel_vercel_upload_concurrency`
+
+How many files are uploaded to Vercel at the same time. The default is 8, and values are kept between 1 and 16. Files over 32 MB are always uploaded alone. Use 1 when a proxy or the host's firewall does not like parallel connections.
+
+```php
+add_filter('wp2vercel_vercel_upload_concurrency', fn(): int => 4);
+```
+
 ### `wp2vercel_secret_names`
 
 Extra names for the encrypted secret store. A name uses lowercase letters, digits and underscores. A secret named `crm_token` can then be saved through `WP2Vercel\Secrets::set()`, or defined as the constant or environment variable `WP2VERCEL_CRM_TOKEN`.

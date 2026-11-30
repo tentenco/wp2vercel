@@ -48,6 +48,15 @@ function do_action(string $hook, mixed ...$arguments): void
 {
 }
 
+function do_action_ref_array(string $hook, array $arguments): void
+{
+}
+
+function has_filter(string $hook, mixed $callback = false): bool
+{
+    return !empty($GLOBALS['wp2vercel_test_filters'][$hook]);
+}
+
 require_once $includes . '/class-wp-token-map.php';
 require_once $includes . '/html-api/html5-named-character-references.php';
 require_once $includes . '/html-api/class-wp-html-attribute-token.php';

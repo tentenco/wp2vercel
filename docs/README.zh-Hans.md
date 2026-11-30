@@ -25,7 +25,7 @@ WP2Vercel 是一款 WordPress 插件。它把你的站点导出为静态文件�
 
 1. WP2Vercel 从数据库列出所有已发布的文章、页面和归档页，再从服务器内部逐个抓取。没有任何链接指向的页面也会导出。
 2. 每个页面和资源都保存为文件。所有出现 WordPress 私有地址的地方都会被改写。站内链接改为根相对路径，canonical 标签、社交标签和站点地图使用你设置的公开地址。
-3. 重定向会成为 `vercel.json` 中真正的 `301` 和 `302` 规则，来源包括 WordPress 本身，以及 Redirection、Yoast SEO Premium、Rank Math、Safe Redirect Manager 和 Simple 301 Redirects。
+3. 重定向会成为 `vercel.json` 中真正的 `301` 和 `302` 规则，来源包括 WordPress 本身，以及 Redirection、Yoast SEO Premium、Rank Math、Safe Redirect Manager 和 Simple 301 Redirects。写在 PHP 代码里的重定向（例如 must-use 插件或主题中的）无法读取，请把它们添加到 Settings 标签页的 **Extra redirects** 框中。
 4. 泄露扫描会检查生成的文件，查找私有地址和不应公开的文件类型，并报告所在的文件和行号。
 5. 结果以 GitHub 分支上的一次提交发出，或通过 Vercel API 创建一次部署。整个过程只发起出站请求，因此 WordPress 不需要接受来自互联网的连接。
 
@@ -62,7 +62,7 @@ wp plugin install https://github.com/tentenco/wp2vercel/releases/latest/download
 ## 快速开始
 
 1. 打开 **WP2Vercel → Settings**，填写公开的站点地址，例如 `https://www.example.com`。
-2. 选择发布位置并添加令牌。使用 GitHub 时，请创建细粒度令牌（fine-grained token），只对你要发布的那一个仓库授予 *Contents: Read and write* 权限。
+2. 选择发布位置并添加令牌。使用 GitHub 时，请创建细粒度令牌（fine-grained token），只对你要发布的那一个仓库授予 *Contents: Read and write* 权限。令牌要在拥有该仓库的账号或组织下创建，令牌只能访问创建时所选所有者的仓库。组织可能需要管理员先批准令牌，批准前 GitHub 显示为 pending，仓库会返回 404。仓库可以是空的。
 3. 如果服务器无法访问自己的公开地址（在 Docker 中或零信任网关之后很常见），请把抓取地址（fetch address）设为服务器能访问的地址，例如 `http://localhost`。
 4. 点击 **Save and test connection**（保存并测试连接）。
 5. 打开 **Publish** 标签页，点击 **Publish site**（发布站点）。第一次发布成功之前，这个标签页会列出还需要处理的项目，例如朴素固定链接，或服务器无法访问的地址。
@@ -79,7 +79,10 @@ wp wp2vercel publish --post=42,57       # 只发布这些文章，写入现有�
 wp wp2vercel publish --skip-deploy      # 只导出，不推送
 wp wp2vercel publish --fail-on-leak     # 扫描有发现时以错误退出
 wp wp2vercel status                     # 最近的构建
-wp wp2vercel leaks                      # 上一次构建的扫描结果
+wp wp2vercel resume                     # 继续中断的发布，例如服务器或容器停止之后
+wp wp2vercel leaks                      # 上一次构建的扫描结果（前 100 条）
+wp wp2vercel leaks --summary            # 按类型统计的扫描结果
+wp wp2vercel leaks --all                # 重新扫描上一次的输出，列出全部结果
 wp wp2vercel failures                   # 未能保存的 URL
 wp wp2vercel config set production_url https://www.example.com
 wp wp2vercel test                       # 测试与发布目标的连接
@@ -111,8 +114,9 @@ define('WP2VERCEL_FETCH_BASIC_AUTH_PASSWORD', '…');
 
 本版本的限制：
 
-- GitHub 和 Vercel 的发布功能有自动化测试覆盖，测试依据是文档中记载的 API 响应。目前还没有在各种不同的真实账号上验证过。
-- 多站点（Multisite）、安装在子目录中的 WordPress、WPML 和 Polylang，以及使用页面构建器的大型站点都尚未测试。
+- 发布到 GitHub 时通过 HTTPS 执行 git push，已在真实的 GitHub 仓库上验证过。尚未用细粒度令牌（fine-grained token）试过。Vercel 的发布功能有自动化测试覆盖，测试依据是文档中记载的 API 响应。
+- GitHub 不接受 100 MB 及以上的文件。这类文件不会发布到 GitHub，并会记录在日志中。
+- WPML 和安装在子目录中的 WordPress（Bedrock）已在两个文章数超过 1,000 篇的站点上实际测试过。多站点（Multisite）和使用页面构建器的大型站点尚未测试。
 - Vercel 的 `vercel.json` 最多接受 2,048 条路由。重定向数量超过时，插件会发出警告。
 
 ## 版本对比

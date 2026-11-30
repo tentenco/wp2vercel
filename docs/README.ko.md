@@ -25,7 +25,7 @@ WP2Vercel은 WordPress 플러그인입니다. 사이트를 정적 파일로 내�
 
 1. WP2Vercel은 게시된 모든 글, 페이지, 아카이브를 데이터베이스에서 나열한 뒤 서버 내부에서 하나씩 가져옵니다. 어디에서도 링크되지 않은 페이지도 내보냅니다.
 2. 각 페이지와 에셋을 파일로 저장합니다. 비공개 WordPress 주소가 나오는 곳은 모두 다시 씁니다. 사이트 내부 링크는 루트 상대 경로가 되고, canonical 태그, 소셜 태그, 사이트맵에는 설정한 공개 주소를 사용합니다.
-3. 리디렉션은 `vercel.json`의 실제 `301`, `302` 규칙이 됩니다. WordPress 자체와 Redirection, Yoast SEO Premium, Rank Math, Safe Redirect Manager, Simple 301 Redirects에서 읽어 옵니다.
+3. 리디렉션은 `vercel.json`의 실제 `301`, `302` 규칙이 됩니다. WordPress 자체와 Redirection, Yoast SEO Premium, Rank Math, Safe Redirect Manager, Simple 301 Redirects에서 읽어 옵니다. PHP 코드로 처리하는 리디렉션(must-use 플러그인이나 테마 안의 것 등)은 읽을 수 없으므로 Settings 탭의 **Extra redirects** 칸에 추가하세요.
 4. 유출 검사가 완성된 파일에서 비공개 주소와 공개되면 안 되는 파일 유형을 찾고, 해당 파일과 줄을 보고합니다.
 5. 결과물은 GitHub 브랜치의 커밋 하나로, 또는 Vercel API를 통한 배포로 내보냅니다. 아웃바운드 요청만 보내므로 WordPress가 인터넷에서 들어오는 연결을 받을 필요가 없습니다.
 
@@ -62,7 +62,7 @@ wp plugin install https://github.com/tentenco/wp2vercel/releases/latest/download
 ## 빠른 시작
 
 1. **WP2Vercel → Settings**를 열고 공개 사이트 주소(예: `https://www.example.com`)를 입력합니다.
-2. 게시할 곳을 선택하고 토큰을 추가합니다. GitHub를 사용한다면 게시할 저장소 하나에만 *Contents: Read and write* 권한을 준 fine-grained 토큰을 만듭니다.
+2. 게시할 곳을 선택하고 토큰을 추가합니다. GitHub를 사용한다면 게시할 저장소 하나에만 *Contents: Read and write* 권한을 준 fine-grained 토큰을 만듭니다. 토큰은 저장소를 소유한 계정이나 조직 아래에서 만드세요. 토큰은 만들 때 선택한 소유자의 저장소에만 접근할 수 있습니다. 조직에서는 소유자의 승인이 필요할 수 있으며, 승인 전에는 GitHub에 pending으로 표시되고 저장소는 404를 반환합니다. 저장소는 비어 있어도 됩니다.
 3. 서버가 자신의 공개 주소에 접근할 수 없다면(Docker 환경이나 제로 트러스트 게이트웨이 뒤에서 흔한 경우입니다) 가져오기 주소(fetch address)를 `http://localhost`처럼 서버가 접근할 수 있는 주소로 설정합니다.
 4. **Save and test connection**(저장 및 연결 테스트)을 선택합니다.
 5. **Publish** 탭을 열고 **Publish site**(사이트 게시)를 선택합니다. 첫 게시가 성공하기 전까지 이 탭에는 기본 고유주소 설정이나 서버가 접근할 수 없는 주소처럼 아직 처리해야 할 항목이 표시됩니다.
@@ -79,7 +79,10 @@ wp wp2vercel publish --post=42,57       # 지정한 글만 기존 출력에 반�
 wp wp2vercel publish --skip-deploy      # 푸시 없이 내보내기만
 wp wp2vercel publish --fail-on-leak     # 검사에서 발견된 항목이 있으면 오류로 종료
 wp wp2vercel status                     # 최근 빌드
-wp wp2vercel leaks                      # 마지막 빌드의 검사 결과
+wp wp2vercel resume                     # 멈춘 게시를 이어서 진행(서버나 컨테이너가 멈춘 뒤 등)
+wp wp2vercel leaks                      # 마지막 빌드의 검사 결과(처음 100건)
+wp wp2vercel leaks --summary            # 유형별 건수
+wp wp2vercel leaks --all                # 마지막 출력을 다시 검사해 모두 표시
 wp wp2vercel failures                   # 저장하지 못한 URL
 wp wp2vercel config set production_url https://www.example.com
 wp wp2vercel test                       # 게시 대상 연결 테스트
@@ -111,8 +114,9 @@ define('WP2VERCEL_FETCH_BASIC_AUTH_PASSWORD', '…');
 
 이번 릴리스의 한계:
 
-- GitHub 및 Vercel 게시 기능은 문서화된 API 응답을 기준으로 한 자동화 테스트로 검증합니다. 다양한 실제 계정에서는 아직 검증하지 못했습니다.
-- 멀티사이트, 하위 디렉터리에 설치한 WordPress, WPML과 Polylang, 페이지 빌더를 쓰는 대규모 사이트는 테스트하지 않았습니다.
+- GitHub 게시는 HTTPS를 통한 git push로 이루어지며, 실제 GitHub 저장소에서 검증했습니다. Fine-grained 토큰으로는 아직 시험하지 않았습니다. Vercel 게시 기능은 문서화된 API 응답을 기준으로 한 자동화 테스트로 검증합니다.
+- GitHub는 100MB 이상의 파일을 받지 않습니다. 이런 파일은 GitHub 게시에서 제외되고 로그에 기록됩니다.
+- WPML과 하위 디렉터리에 설치한 WordPress(Bedrock)는 글이 1,000개가 넘는 사이트 두 곳에서 실제로 테스트했습니다. 멀티사이트와 페이지 빌더를 쓰는 대규모 사이트는 테스트하지 않았습니다.
 - Vercel은 `vercel.json`에서 경로(route)를 2,048개까지 허용합니다. 리디렉션이 이를 넘으면 플러그인이 경고합니다.
 
 ## 에디션

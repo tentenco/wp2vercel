@@ -80,4 +80,17 @@ final class UrlRewriterTest extends TestCase
         self::assertSame('/new/', $rewriter->rewriteLocation('https://wp.internal.example/new/'));
         self::assertSame('https://elsewhere.example.org/x', $rewriter->rewriteLocation('https://elsewhere.example.org/x'));
     }
+
+    public function testDoublyEscapedAddressesInsideJsonAreRewrittenToo(): void
+    {
+        $rewriter = new UrlRewriter(new Origin('http://localhost:8091'), 'https://www.example.com');
+        $html = '<script type="application/ld+json">{"data":"{\"url\":\"http:\\\\\\/\\\\\\/localhost:8091\\\\\\/projects\\\\\\/a\\\\\\/\"}"}</script>'
+            . '<script>var c="{\"img\":\"http:\\\\\\/\\\\\\/localhost:8091\\\\\\/wp-content\\\\\\/a.jpg\",\"home\":\"http:\\\\\\/\\\\\\/localhost:8091\"}";</script>';
+
+        $out = $rewriter->rewrite($html, ContentKind::Html);
+
+        self::assertStringContainsString('{\"url\":\"https:\\\\\\/\\\\\\/www.example.com\\\\\\/projects\\\\\\/a\\\\\\/\"}', $out);
+        self::assertStringContainsString('{\"img\":\"\\\\\\/wp-content\\\\\\/a.jpg\",\"home\":\"\\\\\\/\"}', $out);
+        self::assertStringNotContainsString('localhost', $out);
+    }
 }

@@ -9,6 +9,20 @@ use WP2Vercel\Build\Deadline;
 
 final class DeadlineTest extends TestCase
 {
+    public function testAStepCanAskToKeepTheWorkerForALongRequest(): void
+    {
+        $asked = [];
+        $deadline = new Deadline(5, null, function (int $seconds) use (&$asked): bool {
+            $asked[] = $seconds;
+            return $seconds < 600;
+        });
+
+        self::assertTrue($deadline->holdWorkerFor(300));
+        self::assertFalse($deadline->holdWorkerFor(900));
+        self::assertSame([300, 900], $asked);
+        self::assertTrue((new Deadline(5))->holdWorkerFor(900));
+    }
+
     public function testACancelStopsTheRunningStepWithoutWaitingForItsTime(): void
     {
         $asked = 0;

@@ -23,7 +23,7 @@ This repository holds the free, open-source Community edition. Paid editions add
 
 1. WP2Vercel lists every published post, page and archive from the database, then fetches each one from inside the server. Pages that nothing links to are still exported.
 2. Each page and asset is saved as a file. Every mention of the private WordPress address is rewritten. Links inside the site become root-relative, and canonical tags, social tags and sitemaps use the public address you set.
-3. Redirects become real `301` and `302` rules in `vercel.json`. They are read from WordPress itself and from Redirection, Yoast SEO Premium, Rank Math, Safe Redirect Manager and Simple 301 Redirects.
+3. Redirects become real `301` and `302` rules in `vercel.json`. They are read from WordPress itself and from Redirection, Yoast SEO Premium, Rank Math, Safe Redirect Manager and Simple 301 Redirects. Redirects made in PHP code, for example in a must-use plugin or the theme, cannot be read; add those to the **Extra redirects** box on the Settings tab.
 4. A leak scan checks the finished files for the private address and for file types that should not be public. It reports the file and the line.
 5. The result goes out as one commit on a GitHub branch, or as a deployment through the Vercel or Netlify API. Only outbound requests are made, so WordPress does not have to accept connections from the internet.
 
@@ -60,7 +60,7 @@ wp plugin install https://github.com/tentenco/wp2vercel/releases/latest/download
 ## Quick start
 
 1. Open **WP2Vercel → Settings** and enter the public site address, for example `https://www.example.com`.
-2. Choose where to publish and add a token. For GitHub, create a fine-grained token with *Contents: Read and write* on the one repository you publish to.
+2. Choose where to publish and add a token. For GitHub, create a fine-grained token with *Contents: Read and write* on the one repository you publish to. Create it under the account or organization that owns the repository: a token can only reach repositories of the owner it was created for. In an organization, an owner may have to approve the token first; until then GitHub lists it as pending and the repository answers 404. The repository may be empty.
 3. If the server cannot reach its own public address (common in Docker and behind a zero-trust gateway), set the fetch address to one it can reach, such as `http://localhost`.
 4. Choose **Save and test connection**.
 5. Open the **Publish** tab and choose **Publish site**. Until the first publish succeeds, the tab lists what still needs attention, such as plain permalinks or an address the server cannot reach.
@@ -77,7 +77,10 @@ wp wp2vercel publish --post=42,57       # only these posts, into the existing ou
 wp wp2vercel publish --skip-deploy      # export without pushing
 wp wp2vercel publish --fail-on-leak     # exit with an error when the scan finds something
 wp wp2vercel status                     # recent builds
-wp wp2vercel leaks                      # findings from the last build
+wp wp2vercel resume                     # continue a publish that stopped, for example when the server or container was stopped
+wp wp2vercel leaks                      # findings from the last build (the first 100)
+wp wp2vercel leaks --summary            # findings counted by type
+wp wp2vercel leaks --all                # every finding, by scanning the last output again
 wp wp2vercel failures                   # URLs that could not be saved
 wp wp2vercel config set production_url https://www.example.com
 wp wp2vercel test                       # test the connection to the publish target
@@ -109,9 +112,10 @@ Risks that remain:
 
 Limits of this release:
 
-- The GitHub, Vercel and Netlify publishers are covered by automated tests against the documented API responses. They have not been through a wide range of real accounts yet; Netlify has only been run against a stand-in for its API.
+- The GitHub publisher pushes with git over HTTPS and has been run against real GitHub repositories. It has not been tried with a fine-grained token yet. The Vercel and Netlify publishers are covered by automated tests against the documented API responses; Netlify has only been run against a stand-in for its API.
+- GitHub does not accept files of 100 MB or more. Such files are left out of a GitHub publish and named in the log.
 - With Netlify, Pro's form forwarding and isolation probe are not available, because both are Vercel functions. The settings say so.
-- Multisite, WordPress in a subdirectory, WPML and Polylang, and large page-builder sites have not been tested.
+- WPML and WordPress in a subdirectory (Bedrock) have been field-tested on two sites with more than 1,000 posts each. Multisite and large page-builder sites have not been tested.
 - Vercel accepts 2,048 routes in `vercel.json`. The plugin warns when your redirects go over that.
 
 ## Editions

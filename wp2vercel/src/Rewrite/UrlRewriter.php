@@ -59,6 +59,11 @@ final class UrlRewriter
 
     private function toProduction(string $text): string
     {
+        $text = preg_replace_callback(
+            OriginPattern::multiplyEscaped($this->origin),
+            fn(array $match): string => str_replace('/', $match[1] . '/', $this->production),
+            $text
+        ) ?? $text;
         $text = preg_replace(OriginPattern::jsonEscaped($this->origin), str_replace(['\\', '/'], ['\\\\', '\\\\/'], $this->production), $text) ?? $text;
         $text = preg_replace(OriginPattern::urlEncoded($this->origin), rawurlencode($this->production), $text) ?? $text;
         return preg_replace(OriginPattern::plain($this->origin), self::quoteReplacement($this->production), $text) ?? $text;
@@ -66,6 +71,11 @@ final class UrlRewriter
 
     private function toRootRelative(string $text): string
     {
+        $text = preg_replace_callback(
+            OriginPattern::multiplyEscaped($this->origin),
+            static fn(array $match): string => isset($match[2]) && $match[2] !== '' ? '' : $match[1] . '/',
+            $text
+        ) ?? $text;
         $text = self::replaceWithRoot(OriginPattern::jsonEscaped($this->origin), $text, '\\/');
         if ($this->hasProductionUrl()) {
             $text = preg_replace(OriginPattern::urlEncoded($this->origin), rawurlencode($this->production), $text) ?? $text;

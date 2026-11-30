@@ -196,6 +196,9 @@
       [__('Result', 'wp2vercel'), build.message || build.status],
       [__('Files', 'wp2vercel'), String(build.files)],
     ];
+    if (build.status === 'completed' && build.type !== 'restore') {
+      rows.splice(1, 0, [__('Published to', 'wp2vercel'), targetLabel(build.target)]);
+    }
     if (counts && build.type !== 'restore') {
       rows.push([__('URLs', 'wp2vercel'), sprintf(__('Saved: %1$d · Redirects: %2$d · Failed: %3$d', 'wp2vercel'), counts.fetched, counts.redirect, counts.failed)]);
     }
@@ -250,8 +253,12 @@
     if (!failed || failed.length === 0) {
       return null;
     }
+    const serverErrors = failed.filter(function (row) { return Number(row.http_status) >= 500; }).length;
     return el('details', { class: 'wp2v-failed' }, [
       el('summary', { text: sprintf(_n('%d URL could not be saved', '%d URLs could not be saved', failed.length, 'wp2vercel'), failed.length) }),
+      serverErrors > 0
+        ? el('p', { class: 'wp2v-muted', text: sprintf(_n('%d of them answered with a server error (HTTP 500 or similar): WordPress itself failed to show that page. The PHP error log of the WordPress server has the reason.', '%d of them answered with a server error (HTTP 500 or similar): WordPress itself failed to show those pages. The PHP error log of the WordPress server has the reason.', serverErrors, 'wp2vercel'), serverErrors) })
+        : null,
       el('table', { class: 'widefat striped' }, el('tbody', {}, failed.map(function (row) {
         return el('tr', {}, [
           el('td', {}, el('code', { text: row.url })),
@@ -390,11 +397,12 @@
     const actions = el('div', { class: 'wp2v-actions' }, active
       ? [el('button', { class: 'button', onclick: cancel, text: __('Cancel', 'wp2vercel') })]
       : [
-          el('button', { class: 'button button-primary button-hero', disabled: state.busy, onclick: function () { start({ type: 'full' }); }, text: __('Publish site', 'wp2vercel') }),
-          el('button', { class: 'button button-hero', disabled: state.busy, onclick: function () { start({ type: 'full', deploy: false }); }, text: __('Export only', 'wp2vercel') }),
+          el('button', { class: 'button button-primary button-hero', disabled: state.busy, onclick: function () { start({ type: 'full' }); }, text: __('Publish site', 'wp2vercel'), title: state.settings ? targetLabel(state.settings.deploy_target) : null }),
         ].concat(extend(extensions.publishActions), snapshot.download
           ? [el('a', { class: 'button button-hero', href: snapshot.download, text: __('Download as zip', 'wp2vercel'), title: __('The files of the last publish as they are saved on this server', 'wp2vercel') })]
-          : []));
+          : [], [
+          el('button', { class: 'button-link wp2v-export-only', disabled: state.busy, onclick: function () { start({ type: 'full', deploy: false }); }, text: __('Export only, without deploying', 'wp2vercel') }),
+        ]));
 
     return el('div', {}, [
       renderReadiness(snapshot),
@@ -553,6 +561,15 @@
     });
   }
 
+  function targetLabel(target) {
+    return {
+      none: __('This server only (nothing deployed)', 'wp2vercel'),
+      github: __('GitHub', 'wp2vercel'),
+      vercel: __('Vercel', 'wp2vercel'),
+      netlify: __('Netlify', 'wp2vercel'),
+    }[target || 'none'] || target;
+  }
+
   function renderTarget() {
     const target = state.settings.deploy_target;
     const options = [
@@ -620,7 +637,7 @@
       el('table', { class: 'form-table', role: 'presentation' }, el('tbody', {}, [
         field(__('Extra URLs', 'wp2vercel'), textarea('additional_urls', '/landing/\n/downloads/brochure.pdf'), __('One per line. For pages nothing links to.', 'wp2vercel')),
         field(__('Exclude', 'wp2vercel'), textarea('exclude_patterns', '/members/\n~^/tag/~'), __('One per line. Plain text matches anywhere in the path; wrap a regular expression in ~.', 'wp2vercel')),
-        field(__('Extra redirects', 'wp2vercel'), textarea('extra_redirects', '/old-page/ /new-page/ 301'), __('One per line: from, to, status. Redirects from Redirection, Yoast SEO Premium, Rank Math, Safe Redirect Manager and Simple 301 Redirects are included automatically.', 'wp2vercel')),
+        field(__('Extra redirects', 'wp2vercel'), textarea('extra_redirects', '/old-page/ /new-page/ 301'), __('One per line: from, to, status. Redirects from Redirection, Yoast SEO Premium, Rank Math, Safe Redirect Manager and Simple 301 Redirects are included automatically. Redirects made in PHP code, for example in a must-use plugin or the theme, cannot be read: add them here.', 'wp2vercel')),
         field(__('Include', 'wp2vercel'), el('fieldset', {}, [
           el('p', {}, checkbox('include_feeds', __('RSS feeds', 'wp2vercel'))),
           el('p', {}, checkbox('include_author_archives', __('Author archives (these expose login names)', 'wp2vercel'))),

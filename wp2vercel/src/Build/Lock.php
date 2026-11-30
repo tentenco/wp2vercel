@@ -48,6 +48,26 @@ final class Lock
         return false;
     }
 
+    public function extend(int $ttlSeconds): bool
+    {
+        if ($this->token === null) {
+            return false;
+        }
+        global $wpdb;
+        $owned = '%:' . $wpdb->esc_like($this->token);
+        $wpdb->query($wpdb->prepare(
+            "UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value LIKE %s",
+            (time() + $ttlSeconds) . ':' . $this->token,
+            self::OPTION,
+            $owned
+        ));
+        $current = (string) $wpdb->get_var($wpdb->prepare(
+            "SELECT option_value FROM {$wpdb->options} WHERE option_name = %s",
+            self::OPTION
+        ));
+        return str_ends_with($current, ':' . $this->token);
+    }
+
     public function release(): void
     {
         if ($this->token === null) {

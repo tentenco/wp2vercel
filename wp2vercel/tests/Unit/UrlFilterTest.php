@@ -91,4 +91,61 @@ final class UrlFilterTest extends TestCase
         self::assertTrue($filter->allows('/tag/news/'));
         self::assertFalse($filter->allows('/x/~broken[regex~/'));
     }
+
+    public function testALanguagePrefixDoesNotOpenTheRestApiAdminOrAuthorArchives(): void
+    {
+        $filter = new UrlFilter([], false, 'news/author');
+        foreach ([
+            '/zh/wp-json/', '/zh/wp-json/wp/v2/users', '/zh-hant/wp-json/wp/v2/posts', '/en/wp-admin/admin-ajax.php',
+            '/news/author/admin/', '/zh/news/author/admin/', '/pt-br/news/author/admin/',
+            '/author-sitemap.xml', '/zh/author-sitemap.xml', '/author-sitemap2.xml', '/wp-sitemap-users-1.xml',
+        ] as $path) {
+            self::assertFalse($filter->allows($path), $path);
+        }
+        foreach (['/zh/', '/zh/news/hello/', '/news/authors-we-love/', '/zh/wp-admin-guide/', '/post-sitemap.xml', '/zh/page-sitemap.xml'] as $path) {
+            self::assertTrue($filter->allows($path), $path);
+        }
+        $shop = new UrlFilter([], false, 'shop/news/author', '/shop');
+        self::assertFalse($shop->allows('/shop/zh/news/author/admin/'));
+        self::assertFalse($shop->allows('/shop/zh/wp-json/wp/v2/users'));
+        self::assertTrue($shop->allows('/shop/zh/news/hello/'));
+    }
+
+    public function testPagesThatOnlyMentionTheRestApiOrAnAuthorAreKept(): void
+    {
+        $filter = new UrlFilter([], false, 'author', '', [], [], ['english', 'zh-hant-tw']);
+        foreach (['/tag/wp-admin/', '/category/wp-json/', '/docs/wp-json/', '/faq/author/', '/books/author/jane/'] as $path) {
+            self::assertTrue($filter->allows($path), $path);
+        }
+        foreach (['/english/author/admin/', '/zh-hant-tw/author/admin/', '/de-formal/author/admin/', '/english/wp-json/wp/v2/users'] as $path) {
+            self::assertFalse($filter->allows($path), $path);
+        }
+    }
+
+    public function testAnAuthorBaseThatIsEmptyStillLeavesOutAuthorSitemaps(): void
+    {
+        $blog = new UrlFilter([], false, '', '/blog');
+        self::assertTrue($blog->allows('/blog/blog/hello/'));
+        self::assertTrue($blog->allows('/blog/jane/'));
+        self::assertFalse($blog->allows('/blog/author-sitemap.xml'));
+        self::assertFalse($blog->allows('/blog/wp-sitemap-users-1.xml'));
+    }
+
+    public function testAuthorSitemapsStayWhenAuthorArchivesArePublished(): void
+    {
+        $filter = new UrlFilter([], false, null);
+        self::assertTrue($filter->allows('/author-sitemap.xml'));
+        self::assertTrue($filter->allows('/zh/news/author/admin/'));
+        self::assertFalse($filter->allows('/zh/wp-json/wp/v2/users'));
+    }
+
+    public function testRegularExpressionsMayCarryFlags(): void
+    {
+        $filter = new UrlFilter(['~/wp-json(?:/|$)~i', '~^/PRIVATE/~i', '~^/Case/~'], true, null);
+        self::assertFalse($filter->allows('/private/report/'));
+        self::assertFalse($filter->allows('/Private/report/'));
+        self::assertFalse($filter->allows('/Case/a/'));
+        self::assertTrue($filter->allows('/case/a/'));
+        self::assertSame(['~broken[regex~', '~(unclosed~i', '~^/tag/~g'], UrlFilter::invalidRegexLines(['/members/', '~^/ok/~i', '~broken[regex~', '~(unclosed~i', '', '~^/tag/~g']));
+    }
 }

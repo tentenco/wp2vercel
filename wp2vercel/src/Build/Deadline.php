@@ -14,9 +14,17 @@ final class Deadline
     private float $nextStopCheck = 0.0;
     private bool $stopped = false;
 
-    public function __construct(float $seconds, private readonly ?Closure $stopRequested = null)
-    {
+    public function __construct(
+        float $seconds,
+        private readonly ?Closure $stopRequested = null,
+        private readonly ?Closure $holdWorker = null,
+    ) {
         $this->endsAt = microtime(true) + $seconds;
+    }
+
+    public function holdWorkerFor(int $seconds): bool
+    {
+        return $this->holdWorker === null || (bool) ($this->holdWorker)($seconds);
     }
 
     public function passed(): bool

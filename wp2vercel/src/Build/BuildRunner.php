@@ -157,6 +157,7 @@ final class BuildRunner
     {
         $lock = new Lock();
         if (!$lock->acquire(self::LOCK_SECONDS)) {
+            $this->scheduleRetry();
             return $this->builds->active();
         }
 
@@ -179,7 +180,11 @@ final class BuildRunner
                 }
                 update_option(self::ATTEMPTS_OPTION, ['build' => $build->id, 'step' => $build->step, 'count' => $unfinished + 1], false);
                 $this->scheduleRetry();
-                $this->work($build, new Deadline($budgetSeconds, fn (): bool => $this->builds->status($build->id) === Build::STATUS_CANCELLED));
+                $this->work($build, new Deadline(
+                    $budgetSeconds,
+                    fn (): bool => $this->builds->status($build->id) === Build::STATUS_CANCELLED,
+                    static fn (int $seconds): bool => $lock->extend(max(self::LOCK_SECONDS, $seconds))
+                ));
                 delete_option(self::ATTEMPTS_OPTION);
             }
             return $build;
@@ -202,13 +207,16 @@ final class BuildRunner
     public function runToCompletion(int $buildId, float $tickSeconds = 30.0): Build
     {
         $this->background = false;
+        $lastSaved = $this->builds->find($buildId)?->updatedAt;
         do {
             $build = $this->tick($tickSeconds);
             $current = $this->builds->find($buildId);
             if ($current === null || !$current->isActive() || $current->isWaiting()) {
                 break;
             }
-            if ($build === null || $build->id !== $buildId || !empty($current->state['deployment']['id']) || !empty($current->state['deployment']['wait_until'])) {
+            $madeNoProgress = $current->updatedAt === $lastSaved;
+            $lastSaved = $current->updatedAt;
+            if ($madeNoProgress || $build === null || $build->id !== $buildId || !empty($current->state['deployment']['id']) || !empty($current->state['deployment']['wait_until'])) {
                 usleep(1500000);
             }
         } while (true);

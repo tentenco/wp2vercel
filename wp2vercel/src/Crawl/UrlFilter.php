@@ -7,8 +7,6 @@ namespace WP2Vercel\Crawl;
 final class UrlFilter
 {
     private const ALWAYS_EXCLUDED = [
-        '~^/wp-admin(?:/|$)~i',
-        '~^/wp-json(?:/|$)~i',
         '~/xmlrpc\.php~i',
         '~\.(?:php\d?|phtml|phar)(?:/|$)~i',
         '~(?:^|/)\.(?!well-known/)[^/]~',
@@ -19,6 +17,9 @@ final class UrlFilter
     ];
 
     private const FEED = '~(?:^|/)feed(?:/(?:rss2?|atom|rdf))?/?$~i';
+    private const LANGUAGE_TAG = '[a-z]{2}(?:[-_][a-z0-9]{2,8}){0,2}';
+    private const AUTHOR_SITEMAPS = '~(?:^|/)(?:author-sitemap\d*\.xml|wp-sitemap-users-\d+\.xml)$~i';
+    private const REGEX_LINE = '~^\~.+\~[A-Za-z\s]{0,8}$~s';
 
     private const PAGE_EXTENSIONS = ['', 'html', 'htm', 'xml', 'xsl', 'txt', 'json'];
 
@@ -30,12 +31,14 @@ final class UrlFilter
     private array $innerSites = [];
     private array $assetPaths = [];
 
-    public function __construct(array $userPatterns, bool $includeFeeds, ?string $authorBase, string $homePath = '', array $otherSitePaths = [], array $assetPaths = [])
+    public function __construct(array $userPatterns, bool $includeFeeds, ?string $authorBase, string $homePath = '', array $otherSitePaths = [], array $assetPaths = [], array $languagePrefixes = [])
     {
         $this->patterns = self::ALWAYS_EXCLUDED;
         $this->homePath = self::normalized($homePath);
+        $language = self::languageSegment($languagePrefixes);
+        $this->patterns[] = '~^' . $language . '/wp-(?:admin|json)(?:/|$)~i';
         if ($this->homePath !== '') {
-            $this->patterns[] = '~^' . preg_quote($this->homePath, '~') . '/(?:wp-admin|wp-json)(?:/|$)~i';
+            $this->patterns[] = '~^' . preg_quote($this->homePath, '~') . $language . '/wp-(?:admin|json)(?:/|$)~i';
         }
         foreach ($otherSitePaths as $otherPath) {
             $otherPath = self::normalized((string) $otherPath);
@@ -52,20 +55,61 @@ final class UrlFilter
         if (!$includeFeeds) {
             $this->patterns[] = self::FEED;
         }
-        if ($authorBase !== null && $authorBase !== '') {
-            $this->patterns[] = '~^' . preg_quote(self::normalized($authorBase), '~') . '/~i';
+        if ($authorBase !== null) {
+            $base = $this->withoutHomePath(self::normalized($authorBase));
+            if ($base !== '') {
+                $this->patterns[] = '~^' . preg_quote($this->homePath, '~') . $language . preg_quote($base, '~') . '/~i';
+            }
+            $this->patterns[] = self::AUTHOR_SITEMAPS;
         }
         foreach ($userPatterns as $pattern) {
             $pattern = trim((string) $pattern);
             if ($pattern === '') {
                 continue;
             }
-            if (strlen($pattern) > 2 && $pattern[0] === '~' && str_ends_with($pattern, '~') && @preg_match($pattern, '') !== false) {
+            if (self::isRegex($pattern)) {
                 $this->patterns[] = $pattern;
                 continue;
             }
             $this->literals[] = $pattern;
         }
+    }
+
+    public static function invalidRegexLines(array $userPatterns): array
+    {
+        $invalid = [];
+        foreach ($userPatterns as $pattern) {
+            $pattern = trim((string) $pattern);
+            if ($pattern !== '' && preg_match(self::REGEX_LINE, $pattern) === 1 && !self::isRegex($pattern)) {
+                $invalid[] = $pattern;
+            }
+        }
+        return $invalid;
+    }
+
+    private static function isRegex(string $pattern): bool
+    {
+        return preg_match(self::REGEX_LINE, $pattern) === 1 && @preg_match($pattern, '') !== false;
+    }
+
+    private function withoutHomePath(string $path): string
+    {
+        if ($this->homePath !== '' && str_starts_with($path, $this->homePath . '/')) {
+            return substr($path, strlen($this->homePath));
+        }
+        return $path === $this->homePath ? '' : $path;
+    }
+
+    private static function languageSegment(array $prefixes): string
+    {
+        $known = [];
+        foreach ($prefixes as $prefix) {
+            $prefix = trim(self::normalized((string) $prefix), '/');
+            if ($prefix !== '' && !str_contains($prefix, '/')) {
+                $known[] = preg_quote($prefix, '~');
+            }
+        }
+        return '(?:/(?:' . implode('|', array_merge($known, [self::LANGUAGE_TAG])) . '))?';
     }
 
     public function allows(string $path): bool

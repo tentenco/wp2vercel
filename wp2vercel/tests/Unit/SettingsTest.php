@@ -49,6 +49,15 @@ final class SettingsTest extends TestCase
         self::assertSame('', Settings::clean('github_repository', 'site'));
     }
 
+    public function testARepositoryFolderLosesPartsThatGitHubWouldRefuse(): void
+    {
+        self::assertSame('public', Settings::clean('github_directory', '/public/'));
+        self::assertSame('x/y/z', Settings::clean('github_directory', '../x/./.git/y//z'));
+        self::assertSame('site.v2/out', Settings::clean('github_directory', 'site.v2/.GIT./out/..'));
+        self::assertSame('', Settings::clean('github_directory', '..'));
+        self::assertSame('.github-pages/a', Settings::clean('github_directory', '.github-pages/a'));
+    }
+
     public function testOnlyValuesThatWereTypedAndRefusedAreReported(): void
     {
         self::assertSame(['fetch_url', 'github_repository'], Settings::rejected([

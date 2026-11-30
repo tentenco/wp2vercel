@@ -20,6 +20,11 @@ final class OriginPattern
         return '~(?:https?:)?\\\\/\\\\/' . preg_quote($origin->authority, '~') . self::NOT_PART_OF_LONGER_HOST . '~i';
     }
 
+    public static function multiplyEscaped(Origin $origin): string
+    {
+        return '~(?:https?:)?(\\\\{2,})/\\1/' . preg_quote($origin->authority, '~') . self::NOT_PART_OF_LONGER_HOST . '(?=(\\1/)?)~i';
+    }
+
     public static function urlEncoded(Origin $origin): string
     {
         return '~https?%3A%2F%2F' . preg_quote(rawurlencode($origin->authority), '~') . self::NOT_PART_OF_LONGER_ENCODED_HOST . '~i';
