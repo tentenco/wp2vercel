@@ -13,7 +13,7 @@ WP2Vercel is a WordPress plugin. It exports your site as static files and publis
 
 This repository holds the free, open-source Community edition. Paid editions add to it and are described at [wp2vercel.com/pricing](https://wp2vercel.com/pricing).
 
-> **Version 0.2.0.** Try it on a staging copy first and read [What it does not do](#what-it-does-not-do) before you move a production site. Pro and Team plans are sold at [wp2vercel.com/pricing](https://wp2vercel.com/pricing).
+> **Version 0.3.0.** Try it on a staging copy first and read [What it does not do](#what-it-does-not-do) before you move a production site. Pro and Team plans are sold at [wp2vercel.com/pricing](https://wp2vercel.com/pricing).
 
 ![The Publish screen after a full publish: files saved, redirects written, leak scan clean](docs/images/publish.png)
 

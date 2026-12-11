@@ -15,7 +15,7 @@ WP2Vercel は WordPress プラグインです。サイトを静的ファイル�
 
 このリポジトリには、無料でオープンソースの Community 版が入っています。有料版はこれに機能を追加したもので、[wp2vercel.com/pricing](https://wp2vercel.com/pricing) で説明しています。
 
-> **バージョン 0.2.0。** まずステージング環境のコピーで試し、本番サイトを移行する前に[できないこと](#できないこと)を読んでください。Pro と Team プランは [wp2vercel.com/ja/pricing](https://wp2vercel.com/ja/pricing) で購入できます。
+> **バージョン 0.3.0。** まずステージング環境のコピーで試し、本番サイトを移行する前に[できないこと](#できないこと)を読んでください。Pro と Team プランは [wp2vercel.com/ja/pricing](https://wp2vercel.com/ja/pricing) で購入できます。
 
 ![フル公開後の Publish 画面: ファイルは保存済み、リダイレクトは書き出し済み、リークスキャンは検出なし](images/publish.png)
 

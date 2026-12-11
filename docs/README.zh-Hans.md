@@ -15,7 +15,7 @@ WP2Vercel 是一款 WordPress 插件。它把你的站点导出为静态文件�
 
 本仓库存放的是免费、开源的 Community 版。付费版在此基础上增加功能，详见 [wp2vercel.com/pricing](https://wp2vercel.com/pricing)。
 
-> **版本 0.2.0。** 请先在预发布（staging）副本上试用，并在迁移生产站点之前阅读[这个插件不做的事](#这个插件不做的事)。Pro 与 Team 方案在 [wp2vercel.com/zh-hans/pricing](https://wp2vercel.com/zh-hans/pricing) 购买。
+> **版本 0.3.0。** 请先在预发布（staging）副本上试用，并在迁移生产站点之前阅读[这个插件不做的事](#这个插件不做的事)。Pro 与 Team 方案在 [wp2vercel.com/zh-hans/pricing](https://wp2vercel.com/zh-hans/pricing) 购买。
 
 ![完整发布后的 Publish 界面：文件已保存、重定向已写入、泄露扫描没有发现问题](images/publish.png)
 

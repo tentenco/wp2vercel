@@ -15,7 +15,7 @@ WP2Vercel은 WordPress 플러그인입니다. 사이트를 정적 파일로 내�
 
 이 저장소에는 무료 오픈소스인 Community 에디션이 들어 있습니다. 유료 에디션은 여기에 기능을 더한 것으로, [wp2vercel.com/pricing](https://wp2vercel.com/pricing)에서 설명합니다.
 
-> **버전 0.2.0.** 먼저 스테이징 사본에서 사용해 보고, 운영 사이트를 옮기기 전에 [하지 않는 일](#하지-않는-일)을 읽어 보시기 바랍니다. Pro와 Team 플랜은 [wp2vercel.com/ko/pricing](https://wp2vercel.com/ko/pricing)에서 구매할 수 있습니다.
+> **버전 0.3.0.** 먼저 스테이징 사본에서 사용해 보고, 운영 사이트를 옮기기 전에 [하지 않는 일](#하지-않는-일)을 읽어 보시기 바랍니다. Pro와 Team 플랜은 [wp2vercel.com/ko/pricing](https://wp2vercel.com/ko/pricing)에서 구매할 수 있습니다.
 
 ![전체 게시 후의 Publish 화면: 파일 저장 완료, 리디렉션 기록 완료, 유출 검사에서 발견된 항목 없음](images/publish.png)
 

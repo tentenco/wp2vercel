@@ -15,7 +15,7 @@ WP2Vercel 是一款 WordPress 外掛，會把你的網站匯出成靜態檔案�
 
 這個儲存庫收錄的是免費、開放原始碼的 Community 版。付費版在這個基礎上增加功能，說明請見 [wp2vercel.com/pricing](https://wp2vercel.com/pricing)。
 
-> **版本 0.2.0。** 請先在測試站（staging）的副本上試用，並在搬移正式站之前讀過[這個外掛不做的事](#這個外掛不做的事)。Pro 與 Team 方案在 [wp2vercel.com/zh-hant/pricing](https://wp2vercel.com/zh-hant/pricing) 購買。
+> **版本 0.3.0。** 請先在測試站（staging）的副本上試用，並在搬移正式站之前讀過[這個外掛不做的事](#這個外掛不做的事)。Pro 與 Team 方案在 [wp2vercel.com/zh-hant/pricing](https://wp2vercel.com/zh-hant/pricing) 購買。
 
 ![完整發布後的 Publish 畫面：檔案已儲存、轉址已寫入、洩漏掃描沒有發現問題](images/publish.png)
 
