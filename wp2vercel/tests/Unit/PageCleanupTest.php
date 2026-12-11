@@ -67,6 +67,27 @@ final class PageCleanupTest extends TestCase
         self::assertSame('<p>keep</p>', PageCleanup::apply('<meta name="generator" content="a > b"><p>keep</p>'));
     }
 
+    public function testWpmlBrowserRedirectCookieSettingsDoNotChangeTheExport(): void
+    {
+        $template = '<script id="wpml-browser-redirect-js-extra">var wpml_browser_redirect_params = {"cookie":{"expires":%d}};</script>'
+            . '<script src="/wp-content/app.js?ver=%d" id="wpml-browser-redirect-js"></script>'
+            . '<script id="theme-js">' . "document.cookie = 'theme=dark';" . '</script><a href="/zh/news/">News</a>';
+        $first = PageCleanup::apply(sprintf($template, 1770000000, 1));
+        self::assertSame($first, PageCleanup::apply(sprintf($template, 1770100000, 2)));
+        self::assertSame('<script id="theme-js">document.cookie = \'theme=dark\';</script><a href="/zh/news/">News</a>', $first);
+    }
+
+    public function testTheWpmlLanguageCookieTimeDoesNotChangeTheExport(): void
+    {
+        $template = '<script id="wpml-cookie-js-extra">var wpml_cookies = {"wp-wpml_current_language":{"value":"en","expires":"%s","maxAge":86400,"path":"\\/"}};</script>';
+        $first = PageCleanup::apply(sprintf($template, 'Thu, 03 Dec 2026 10:33:58 GMT'));
+
+        self::assertSame($first, PageCleanup::apply(sprintf($template, 'Thu, 03 Dec 2026 10:47:52 GMT')));
+        self::assertStringContainsString('"expires":"","maxAge":86400', $first);
+        $old = '<script>var wpml_cookies = {"x":{"value":"en","expires":"Thu, 03 Dec 2026 10:33:58 GMT","path":"\\/"}};</script>';
+        self::assertSame($old, PageCleanup::apply($old));
+    }
+
     public function testAVeryLongRunOfWordsIsHandledQuickly(): void
     {
         $html = '<p>' . str_repeat('nonce-', 200000) . '</p>';

@@ -65,6 +65,7 @@ final class LinkExtractor
                     array_push($found, ...self::splitSrcset($value));
                 }
             }
+            array_push($found, ...$this->fromAttributeData($processor));
             $style = $processor->get_attribute('style');
             if (is_string($style)) {
                 array_push($found, ...$this->fromCss($style));
@@ -78,6 +79,33 @@ final class LinkExtractor
             }
         }
         return $found;
+    }
+
+    /**
+     * Themes pass data to scripts in attributes, such as Vue's v-bind:items="[{&quot;image&quot;:...}]".
+     * The tag processor decodes the entities; JSON escapes are undone here so the origin addresses inside are found.
+     */
+    private function fromAttributeData(WP_HTML_Tag_Processor $processor): array
+    {
+        $found = [];
+        foreach ($processor->get_attribute_names_with_prefix('') ?? [] as $name) {
+            $value = $processor->get_attribute($name);
+            if (!is_string($value) || stripos($value, $this->origin->authority) === false) {
+                continue;
+            }
+            array_push($found, ...$this->fromOriginAbsoluteUrls(self::jsonUnescape($value)));
+        }
+        return $found;
+    }
+
+    private static function jsonUnescape(string $value): string
+    {
+        $value = str_replace('\\/', '/', $value);
+        return preg_replace_callback(
+            '~(?:\\\\u[0-9a-fA-F]{4})+~',
+            static fn(array $match): string => (string) (json_decode('"' . $match[0] . '"') ?? $match[0]),
+            $value
+        ) ?? $value;
     }
 
     private static function looksLikeReference(mixed $value): bool
@@ -103,7 +131,8 @@ final class LinkExtractor
             array_push($found, ...$matches[2]);
         }
         return array_map(
-            static fn(string $reference): string => html_entity_decode(trim($reference), ENT_QUOTES | ENT_HTML5),
+            // A quote left unclosed, as in url('a.png)', belongs to the CSS, not the address.
+            static fn(string $reference): string => trim(html_entity_decode(trim($reference), ENT_QUOTES | ENT_HTML5), " \t\n\r\f'\""),
             array_filter($found, static fn(string $reference): bool => !str_starts_with(ltrim($reference), 'data:'))
         );
     }

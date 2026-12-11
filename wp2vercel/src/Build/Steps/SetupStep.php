@@ -46,7 +46,7 @@ final class SetupStep implements Step
         }
 
         $build->state['render_token'] = RenderContext::issueToken();
-        $notFound = $environment->origin->base() . $environment->homePath() . '/wp2vercel-not-found-' . bin2hex(random_bytes(6)) . '/';
+        $notFound = $environment->origin->base() . $environment->homePath() . '/wp2vercel-not-found-' . substr(hash('sha256', 'wp2vercel-not-found|' . $environment->origin->base()), 0, 12) . '/';
         $build->state['not_found_url'] = $environment->resolver->resolve($notFound) ?? $notFound;
 
         $environment->logger->info($build->id, sprintf(

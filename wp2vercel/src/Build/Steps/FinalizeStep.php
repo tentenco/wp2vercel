@@ -9,6 +9,7 @@ use WP2Vercel\Build\BuildFailed;
 use WP2Vercel\Build\Deadline;
 use WP2Vercel\Build\Environment;
 use WP2Vercel\Build\Readiness;
+use WP2Vercel\Crawl\Queue;
 use WP2Vercel\Output\SiteMeta;
 use WP2Vercel\Redirects\NetlifyConfig;
 use WP2Vercel\Redirects\RedirectCollector;
@@ -16,6 +17,7 @@ use WP2Vercel\Redirects\RedirectRule;
 use WP2Vercel\Redirects\VercelConfig;
 use WP2Vercel\Settings;
 use WP2Vercel\Url\ContentKind;
+use WP2Vercel\Url\SiteHome;
 
 final class FinalizeStep implements Step
 {
@@ -33,7 +35,11 @@ final class FinalizeStep implements Step
 
         if ($build->isFull()) {
             if (!$directory->exists($root, ltrim($environment->homeFolder() . '/index.html', '/'))) {
-                throw new BuildFailed(Readiness::queued($environment->homeFetchAddress(), $environment->queue->outcome($build->id, $environment->resolver->resolve(home_url('/')) ?? home_url('/'))) . ' ' . __('Nothing was published.', 'wp2vercel'));
+                $home = $environment->queue->outcome($build->id, $environment->resolver->resolve(SiteHome::url()) ?? SiteHome::url());
+                $landing = Readiness::sameSiteRedirect($home);
+                if ($landing === null || !$this->pageExists($root, $landing)) {
+                    throw new BuildFailed(Readiness::queued($environment->homeFetchAddress(), $home) . ' ' . __('Nothing was published.', 'wp2vercel'));
+                }
             }
             if ($environment->queue->countHtmlPages($build->id) === 0) {
                 throw new BuildFailed(__('No HTML pages were saved, so nothing was published.', 'wp2vercel'));
@@ -58,7 +64,10 @@ final class FinalizeStep implements Step
             $redirects[$rule->source] = $rule;
         }
 
-        $homeElsewhere = $environment->homePath() !== '' && !$directory->exists($root, 'index.html') ? $environment->homePath() . '/' : '';
+        $homeElsewhere = '';
+        if (!$directory->exists($root, 'index.html')) {
+            $homeElsewhere = $environment->homePath() !== '' ? $environment->homePath() . '/' : (Readiness::sameSiteRedirect(['status' => Queue::REDIRECT, 'note' => $meta->home()]) ?? '');
+        }
         $config = new VercelConfig($environment->usesTrailingSlash(), array_values($redirects), $meta->rewrites(), $homeElsewhere);
         if ($config->exceedsRouteLimit()) {
             $environment->logger->warning($build->id, sprintf(
@@ -75,7 +84,8 @@ final class FinalizeStep implements Step
         if ($target !== Settings::TARGET_NETLIFY) {
             $environment->logger->info($build->id, vsprintf('Wrote vercel.json with %d redirects and %d rewrites.', $counts));
         }
-        $netlify = $target === Settings::TARGET_VERCEL ? null : new NetlifyConfig($final);
+        $wanted = (bool) apply_filters('wp2vercel_netlify_files', self::wantsNetlifyFiles($target, $environment->settings->string('production_url')), $build);
+        $netlify = $wanted ? new NetlifyConfig($final) : null;
         $this->place($root, NetlifyConfig::REDIRECTS_FILE, $netlify?->redirects());
         $this->place($root, NetlifyConfig::HEADERS_FILE, $netlify?->headers());
         if ($netlify !== null) {
@@ -91,6 +101,17 @@ final class FinalizeStep implements Step
 
         $build->state['redirects'] = count($redirects);
         return true;
+    }
+
+    // Netlify reads _redirects and _headers; Vercel ignores them. A GitHub repository can feed either host, so the files
+    // are written for it unless the public address is a vercel.app one (extensions can decide through the filter).
+    public static function wantsNetlifyFiles(string $target, string $productionUrl): bool
+    {
+        return match ($target) {
+            Settings::TARGET_NETLIFY => true,
+            Settings::TARGET_VERCEL => false,
+            default => !str_ends_with(strtolower((string) parse_url($productionUrl, PHP_URL_HOST)), '.vercel.app'),
+        };
     }
 
     private function place(string $root, string $file, ?string $contents): void

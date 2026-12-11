@@ -31,7 +31,11 @@ final class DeployStep implements Step
                 $manifest->reset();
             }
             while ($progress['cursor'] < count($files) && !$deadline->passed()) {
-                $manifest->append($files[$progress['cursor']]);
+                $file = $files[$progress['cursor']];
+                $published = self::publishedPath(apply_filters('wp2vercel_deploy_path', $file, $build));
+                if ($published !== null) {
+                    $manifest->append($file, $published);
+                }
                 $progress['cursor']++;
             }
             $progress['count'] = $progress['cursor'];
@@ -79,5 +83,18 @@ final class DeployStep implements Step
             delete_option(BuildRunner::COPY_BEHIND_OPTION);
         }
         return true;
+    }
+
+    public static function publishedPath(mixed $path): ?string
+    {
+        if (!is_string($path) || $path === '' || $path[0] === '/' || str_contains($path, '\\') || str_contains($path, "\0")) {
+            return null;
+        }
+        foreach (explode('/', $path) as $segment) {
+            if ($segment === '' || $segment === '.' || $segment === '..') {
+                return null;
+            }
+        }
+        return $path;
     }
 }

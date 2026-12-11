@@ -8,10 +8,12 @@ use Throwable;
 use WP2Vercel\Build\Build;
 use WP2Vercel\Build\BuildFailed;
 use WP2Vercel\Build\BuildRunner;
+use WP2Vercel\Build\Environment;
 use WP2Vercel\Build\Readiness;
 use WP2Vercel\Crawl\Queue;
 use WP2Vercel\Secrets;
 use WP2Vercel\Settings;
+use WP2Vercel\Url\SiteHome;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -126,14 +128,22 @@ final class RestController
     public function readiness(): WP_REST_Response
     {
         $environment = $this->runner->environment();
-        $home = home_url('/');
+        $home = SiteHome::url();
         $address = $environment->homeFetchAddress();
         $fetched = $environment->fetcher('', self::READINESS_TIMEOUT)->fetchMany([$home])[0];
+        $problem = Readiness::fetched($address, $fetched);
+        $landing = $fetched->isRedirect() ? $environment->resolver->resolve($fetched->location, $home) : null;
+        $landingPath = $landing === null ? '' : substr((string) wp_parse_url($landing, PHP_URL_PATH), strlen($environment->homePath()));
+        if ($landing !== null && Readiness::isLanguageHome($landingPath, Environment::languagePrefixes())) {
+            // A home that sends visitors to a page on this site (e.g. / → /zh/) is published as a redirect.
+            $problem = '';
+            $address = $landing;
+        }
         $target = $this->settings->string('deploy_target');
         return new WP_REST_Response(['items' => Readiness::items(
             (string) get_option('permalink_structure') !== '',
             $address,
-            Readiness::fetched($address, $fetched),
+            $problem,
             $this->settings->string('production_url'),
             $target,
             $environment->deployer($target)?->configurationError(),
@@ -166,7 +176,7 @@ final class RestController
             $payload['has_' . $name] = $this->secrets->has($name);
             $payload['external_' . $name] = $this->secrets->isManagedExternally($name);
         }
-        $payload['origin_url'] = home_url('/');
+        $payload['origin_url'] = SiteHome::url();
         $payload['locked'] = Settings::locked();
         return $payload;
     }

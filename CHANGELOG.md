@@ -2,6 +2,28 @@
 
 All notable changes to WP2Vercel are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-11
+
+Fixes and extension points from publishing two multilingual sites (WPML) to Vercel. This is the first public release after 0.2.1, so it also includes 0.2.2: warnings about pages that use the WordPress REST API, REST export protection when WordPress runs from its own folder, removal of WPML's browser-redirect script and better GitHub retries.
+
+- The saved site address is used to find the home page, so a language folder such as `/zh/` is no longer taken for the whole site.
+- A changed post is published at its address in its own language, the lists that show it are refreshed in that language, and each language's sitemaps are published.
+- Addresses inside data that themes pass in HTML attributes, such as JSON for scripts, are found and followed.
+- A stray quote inside a CSS `url()` no longer breaks the address.
+- A publish where nothing changed leaves the exported files exactly as they were, so nothing is uploaded again.
+- Redirect sources get the trailing slash when Vercel adds it first, so those redirects work on Vercel.
+- Files over 50 MB are named in the log before they are pushed to GitHub, which warns about them and refuses files of 100 MB or more.
+- Netlify files (`_redirects`, `_headers`) are no longer written when the site is served by Vercel.
+- WordPress API references are logged once per kind, with a count, instead of once per page.
+- Extensions can publish a file under another path than the one it was exported to.
+
+## [0.2.2] - 2026-11-30
+
+- The crawl log names pages and scripts that reference a local WordPress REST API or admin-ajax endpoint.
+- REST routes stay out of static exports when WordPress runs from a separate directory such as `/wp` or uses a custom REST prefix. A copy with old REST export files must be replaced by a full publish before it can be deployed again.
+- The static export omits WPML's browser-redirect script and its cookie settings. Use Pro's browser-language redirect if you want that behavior on the published home page.
+- GitHub publishing retries HTTP 408 and handles date-based Retry-After headers.
+
 ## [0.2.1] - 2026-11-30
 
 Fixes from the first field test on two client sites (WPML, WordPress in `/wp`, more than 1,000 posts, 3,200 files and 560–680 MB each).

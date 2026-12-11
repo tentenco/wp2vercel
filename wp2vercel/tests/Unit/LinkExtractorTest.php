@@ -72,6 +72,38 @@ final class LinkExtractorTest extends TestCase
         self::assertEqualsCanonicalizing(['base.css', '../img/a.png', 'fonts/a.woff2'], $found);
     }
 
+    public function testAddressesInsideAttributeDataAreFound(): void
+    {
+        $html = '<csr-reports v-bind:items="[{&quot;image&quot;:&quot;https:\\/\\/wp.internal.example\\/app\\/uploads\\/2026\\/08\\/Report_EN-cover.jpg&quot;,'
+            . '&quot;file&quot;:{&quot;url&quot;:&quot;https:\\/\\/wp.internal.example\\/app\\/uploads\\/2020\\/09\\/2019\\u5e74\\u5831\\u544a.pdf&quot;}}]"></csr-reports>'
+            . '<div :logo="&quot;https://wp.internal.example/img/logo.svg&quot;" data-other="https://elsewhere.example/x.png"></div>';
+        $found = $this->extractor->extract($html, ContentKind::Html);
+
+        self::assertContains('https://wp.internal.example/app/uploads/2026/08/Report_EN-cover.jpg', $found);
+        self::assertContains('https://wp.internal.example/app/uploads/2020/09/2019年報告.pdf', $found);
+        self::assertContains('https://wp.internal.example/img/logo.svg', $found);
+        self::assertNotContains('https://elsewhere.example/x.png', $found);
+
+        $resolver = new \WP2Vercel\Url\UrlResolver(new Origin('https://wp.internal.example'));
+        self::assertSame(
+            'https://wp.internal.example/app/uploads/2020/09/2019%E5%B9%B4%E5%A0%B1%E5%91%8A.pdf',
+            $resolver->resolve('https://wp.internal.example/app/uploads/2020/09/2019年報告.pdf')
+        );
+    }
+
+    public function testUnclosedQuoteInCssUrlIsNotPartOfTheAddress(): void
+    {
+        $html = '<div style="background-image: url(\'https://wp.internal.example/img/nav.png?id=07a)\';"></div>'
+            . '<div style="background:url(&quot;/img/b.png)&quot;"></div>';
+        $found = $this->extractor->extract($html, ContentKind::Html);
+        self::assertContains('https://wp.internal.example/img/nav.png?id=07a', $found);
+        self::assertContains('/img/b.png', $found);
+        foreach ($found as $reference) {
+            self::assertStringNotContainsString("'", $reference);
+            self::assertStringNotContainsString('"', $reference);
+        }
+    }
+
     public function testSitemapAndStylesheet(): void
     {
         $xml = '<?xml version="1.0"?><?xml-stylesheet type="text/xsl" href="https://wp.internal.example/wp-sitemap.xsl" ?>'

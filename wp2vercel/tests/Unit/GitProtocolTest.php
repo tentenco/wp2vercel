@@ -244,6 +244,8 @@ final class GitProtocolTest extends TestCase
         self::assertSame(60, RetryPolicy::pauseSeconds($secondary, 1, 1000));
         self::assertSame(135, RetryPolicy::pauseSeconds($secondary, 4, 1000));
         self::assertSame(120, RetryPolicy::pauseSeconds(new HttpResponse(403, '', ['retry-after' => '120']), 1, 1000));
+        self::assertTrue(RetryPolicy::isTransient(new HttpResponse(408, '')));
+        self::assertSame(37, RetryPolicy::pauseSeconds(new HttpResponse(503, '', ['retry-after' => 'Thu, 01 Jan 1970 00:17:17 GMT']), 1, 1000));
         self::assertSame(900, RetryPolicy::pauseSeconds(new HttpResponse(429, '', ['retry-after' => '86400']), 1, 1000));
         self::assertSame(31, RetryPolicy::pauseSeconds(new HttpResponse(403, '', ['x-ratelimit-remaining' => '0', 'x-ratelimit-reset' => '1030']), 1, 1000));
         self::assertSame(900, RetryPolicy::pauseSeconds(new HttpResponse(403, '', ['x-ratelimit-remaining' => '0', 'x-ratelimit-reset' => '9000']), 1, 1000));

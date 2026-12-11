@@ -8,6 +8,7 @@ use RuntimeException;
 use WP2Vercel\Build\Build;
 use WP2Vercel\Build\Deadline;
 use WP2Vercel\Build\Environment;
+use WP2Vercel\Crawl\ApiDependencies;
 use WP2Vercel\Crawl\FetchResult;
 use WP2Vercel\Crawl\Queue;
 use WP2Vercel\Crawl\QueueItem;
@@ -22,6 +23,7 @@ final class CrawlStep implements Step
     public const NOT_FOUND_FILE = '404.html';
 
     private const LEASE_SECONDS = 180;
+    private const API_EXAMPLES = 3;
 
     private string $root = '';
     private ?SiteMeta $meta = null;
@@ -47,7 +49,12 @@ final class CrawlStep implements Step
                 }
                 $remote = [];
                 foreach ($items as $index => $item) {
-                    $localFile = $environment->localAssets()->resolve($environment->resolver->path($item->url));
+                    $path = $environment->resolver->path($item->url);
+                    if (!$environment->filter()->allows($path)) {
+                        $queue->complete($item, Queue::SKIPPED, 0, '', '', 'Excluded URL');
+                        continue;
+                    }
+                    $localFile = $environment->localAssets()->resolve($path);
                     if ($localFile !== null) {
                         $this->process($build, $item, FetchResult::local($localFile));
                         continue;
@@ -68,6 +75,9 @@ final class CrawlStep implements Step
         }
 
         $counts = $queue->counts($build->id);
+        foreach (self::apiSummary((array) ($build->state['api_refs'] ?? [])) as $message) {
+            $environment->logger->warning($build->id, $message);
+        }
         $environment->logger->info($build->id, sprintf(
             'Crawl finished: %d saved, %d redirects, %d skipped, %d failed.',
             $counts[Queue::FETCHED],
@@ -177,6 +187,9 @@ final class CrawlStep implements Step
         if ($rule !== null) {
             $this->meta->addRedirect($rule);
         }
+        if ($path === $environment->homePath() . '/' && $target !== null) {
+            $this->meta->setHome($destination);
+        }
         if ($target !== null) {
             $this->enqueueDiscovered($build, $item, [$target]);
         }
@@ -189,7 +202,49 @@ final class CrawlStep implements Step
             $content = PageCleanup::apply($content);
         }
         $filtered = apply_filters('wp2vercel_output', $content, $kind->value, $file, $build);
-        return is_string($filtered) ? $filtered : $content;
+        $content = is_string($filtered) ? $filtered : $content;
+        if (in_array($kind, [ContentKind::Html, ContentKind::Script], true)) {
+            $dependencies = ApiDependencies::find($content, $this->environment->origin, $this->environment->filter());
+            if ($dependencies !== []) {
+                $build->state['api_refs'] = self::countApiReference((array) ($build->state['api_refs'] ?? []), implode(' and ', $dependencies), $file);
+            }
+        }
+        return $content;
+    }
+
+    // Files that reference WordPress APIs are counted per kind and logged once at the end of the crawl.
+    public static function countApiReference(array $refs, string $kind, string $file): array
+    {
+        $entry = (array) ($refs[$kind] ?? []) + ['count' => 0, 'examples' => []];
+        $entry['count']++;
+        if (count($entry['examples']) < self::API_EXAMPLES) {
+            $entry['examples'][] = $file;
+        }
+        $refs[$kind] = $entry;
+        return $refs;
+    }
+
+    public static function apiSummary(array $refs): array
+    {
+        $messages = [];
+        foreach ($refs as $kind => $entry) {
+            $count = (int) ($entry['count'] ?? 0);
+            if ($count < 1) {
+                continue;
+            }
+            $messages[] = sprintf(
+                _n(
+                    '%1$d exported file references WordPress %2$s (%3$s). Check the affected feature on the static site. Use a public JSON snapshot for read-only content or a separate endpoint for live requests.',
+                    '%1$d exported files reference WordPress %2$s (for example %3$s). Check the affected feature on the static site. Use a public JSON snapshot for read-only content or a separate endpoint for live requests.',
+                    $count,
+                    'wp2vercel'
+                ),
+                $count,
+                (string) $kind,
+                implode(', ', (array) ($entry['examples'] ?? []))
+            );
+        }
+        return $messages;
     }
 
     private function isFollowedPagination(Build $build, string $path): bool

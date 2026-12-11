@@ -39,6 +39,9 @@ final class ScanStep implements Step
 
         while ($scan['cursor'] < count($files) && !$deadline->passed()) {
             $file = $files[$scan['cursor']];
+            if ($environment->filter()->isRestPath('/' . $file)) {
+                throw new BuildFailed(__('This copy contains a WordPress REST API export. Run a new full publish to replace it.', 'wp2vercel'));
+            }
             if ($forms !== null && $this->isReadablePage($site . '/' . $file) && $forms->postsToTheSite((string) file_get_contents($site . '/' . $file)) > 0) {
                 $scan['form_pages_total']++;
                 if (count($scan['form_pages']) < self::STORED_FORM_PAGES) {

@@ -53,7 +53,9 @@ final class VercelConfig
         $redirects = [];
         foreach ($this->redirects as $rule) {
             if ($rule instanceof RedirectRule) {
-                $redirects[$rule->source] = $rule->toVercel();
+                $vercel = $rule->toVercel();
+                $vercel['source'] = $this->withTrailingSlash($vercel['source']);
+                $redirects[$vercel['source']] ??= $vercel;
             }
         }
         if ($this->homeAt !== '') {
@@ -91,6 +93,18 @@ final class VercelConfig
     private static function literalDestination(string $path): string
     {
         return implode('/', array_map(static fn(string $segment): string => rawurlencode(rawurldecode($segment)), explode('/', $path)));
+    }
+
+    /**
+     * With trailingSlash on, Vercel adds the slash before it looks at redirects,
+     * so a source like /news/page/1 would never match.
+     */
+    private function withTrailingSlash(string $source): string
+    {
+        if (!$this->trailingSlash || $source === '/' || str_ends_with($source, '/') || UrlResolver::hasFileExtension($source)) {
+            return $source;
+        }
+        return $source . '/';
     }
 
     private function sourceVariants(string $source): array

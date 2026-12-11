@@ -40,7 +40,7 @@ final class UrlResolver
         $path = self::normalizeEncoding($path);
 
         $query = $parts['query'] ?? '';
-        if ($query !== '' && !self::hasFileExtension($path)) {
+        if ($query !== '' && (!self::hasFileExtension($path) || preg_match('~(?:^|[&;])rest[_. +]route(?:=|\[|$)~i', urldecode($query)))) {
             return null;
         }
 

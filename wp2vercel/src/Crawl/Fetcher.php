@@ -24,7 +24,7 @@ final class Fetcher
     ) {
     }
 
-    public function fetchMany(array $urls): array
+    public function fetchMany(array $urls, int|false $maxBytes = false): array
     {
         $requests = [];
         foreach ($urls as $key => $url) {
@@ -39,7 +39,7 @@ final class Fetcher
         }
 
         try {
-            $responses = Requests::request_multiple($requests, $this->options());
+            $responses = Requests::request_multiple($requests, ['max_bytes' => $maxBytes] + $this->options());
         } catch (Throwable $error) {
             return array_fill_keys(array_keys($requests), FetchResult::failure($error->getMessage()));
         }
@@ -64,11 +64,13 @@ final class Fetcher
     private function headers(): array
     {
         $headers = [
-            self::RENDER_HEADER => $this->renderToken,
             'Accept' => '*/*',
             'Accept-Encoding' => 'identity',
             'Cache-Control' => 'no-cache',
         ];
+        if ($this->renderToken !== '') {
+            $headers[self::RENDER_HEADER] = $this->renderToken;
+        }
         if (!$this->origin->sameAuthorityAs($this->fetchOrigin)) {
             $headers['Host'] = $this->origin->authority;
         }

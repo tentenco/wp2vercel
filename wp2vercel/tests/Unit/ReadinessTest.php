@@ -99,4 +99,19 @@ final class ReadinessTest extends TestCase
         self::assertStringContainsString('web server user owns wp-content/uploads', $message);
         self::assertStringNotContainsString('.php', $message);
     }
+
+    public function testAHomeThatSendsVisitorsToALanguageFolderStillPublishes(): void
+    {
+        self::assertSame('/zh/', Readiness::sameSiteRedirect(['status' => Queue::REDIRECT, 'http_status' => '301', 'note' => '/zh/']));
+        self::assertNull(Readiness::sameSiteRedirect(['status' => Queue::REDIRECT, 'http_status' => '301', 'note' => 'https://other.example/']));
+        self::assertNull(Readiness::sameSiteRedirect(['status' => Queue::REDIRECT, 'http_status' => '301', 'note' => '//other.example/']));
+        self::assertNull(Readiness::sameSiteRedirect(['status' => Queue::FETCHED, 'http_status' => '200', 'note' => '/zh/']));
+        self::assertNull(Readiness::sameSiteRedirect(null));
+
+        self::assertTrue(Readiness::isLanguageHome('/zh/', ['en', 'zh']));
+        self::assertTrue(Readiness::isLanguageHome('/EN', ['en', 'zh']));
+        self::assertFalse(Readiness::isLanguageHome('/wp/wp-login.php', ['en', 'zh']));
+        self::assertFalse(Readiness::isLanguageHome('/', ['en', 'zh']));
+        self::assertFalse(Readiness::isLanguageHome('/zh/about/', ['en', 'zh']));
+    }
 }

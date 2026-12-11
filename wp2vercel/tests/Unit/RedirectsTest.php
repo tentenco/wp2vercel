@@ -69,6 +69,26 @@ final class RedirectsTest extends TestCase
         self::assertFalse($config->exceedsRouteLimit());
     }
 
+    public function testRedirectSourcesGetTheSlashVercelAddsFirst(): void
+    {
+        $rules = [
+            RedirectRule::create('/en/about/media-center/page/1', '/en/about/media-center/'),
+            RedirectRule::create('/en/about/media-center/page/1/', '/en/about/media-center/?x=1'),
+            RedirectRule::create('/files/old.pdf', '/files/new.pdf'),
+            RedirectRule::create('/feed/', '/news/'),
+        ];
+        $sources = array_column((new VercelConfig(true, $rules, []))->toArray()['redirects'], 'destination', 'source');
+        self::assertSame([
+            '/en/about/media-center/page/1/' => '/en/about/media-center/',
+            '/feed/' => '/news/',
+            '/files/old.pdf' => '/files/new.pdf',
+        ], $sources);
+
+        $plain = array_column((new VercelConfig(false, $rules, []))->toArray()['redirects'], 'source');
+        self::assertContains('/en/about/media-center/page/1', $plain);
+        self::assertContains('/en/about/media-center/page/1/', $plain);
+    }
+
     public function testVercelConfigWithoutTrailingSlashOrRoutes(): void
     {
         $config = new VercelConfig(false, [], ['/feed' => 'feed/index.xml']);

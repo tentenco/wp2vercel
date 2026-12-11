@@ -7,6 +7,7 @@ namespace WP2Vercel\Output;
 final class Manifest
 {
     private ?array $entries = null;
+    private ?array $sources = null;
 
     public function __construct(private readonly string $file, private readonly string $siteDirectory)
     {
@@ -16,20 +17,25 @@ final class Manifest
     {
         file_put_contents($this->file, '');
         $this->entries = null;
+        $this->sources = null;
     }
 
-    public function append(string $relativePath): void
+    public function append(string $relativePath, ?string $publishedPath = null): void
     {
-        $absolute = $this->absolutePath($relativePath);
+        $absolute = $this->siteDirectory . '/' . $relativePath;
         $size = (int) filesize($absolute);
-        $line = json_encode([
-            'path' => $relativePath,
+        $entry = [
+            'path' => $publishedPath ?? $relativePath,
             'sha1' => sha1_file($absolute),
             'git' => self::gitBlobSha($absolute, $size),
             'size' => $size,
-        ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        file_put_contents($this->file, $line . "\n", FILE_APPEND);
+        ];
+        if ($publishedPath !== null && $publishedPath !== $relativePath) {
+            $entry['source'] = $relativePath;
+        }
+        file_put_contents($this->file, json_encode($entry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n", FILE_APPEND);
         $this->entries = null;
+        $this->sources = null;
     }
 
     public function entries(): array
@@ -59,7 +65,15 @@ final class Manifest
 
     public function absolutePath(string $relativePath): string
     {
-        return $this->siteDirectory . '/' . $relativePath;
+        if ($this->sources === null) {
+            $this->sources = [];
+            foreach ($this->entries() as $entry) {
+                if (isset($entry['source']) && is_string($entry['source'])) {
+                    $this->sources[$entry['path']] = $entry['source'];
+                }
+            }
+        }
+        return $this->siteDirectory . '/' . ($this->sources[$relativePath] ?? $relativePath);
     }
 
     public function pathBySha1(): array

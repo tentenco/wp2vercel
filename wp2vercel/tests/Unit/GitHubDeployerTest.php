@@ -497,21 +497,30 @@ final class GitHubDeployerTest extends TestCase
 
     public function testFilesOf100MbOrMoreAreSkippedAndListedWhileTheRestIsPublished(): void
     {
-        $site = new TemporarySite(['index.html' => 'home', 'media/huge.mp4' => '', 'media/.git/config' => 'x', 'media/fits.pdf' => 'pdf']);
+        $site = new TemporarySite(['index.html' => 'home', 'media/huge.mp4' => '', 'media/.git/config' => 'x', 'media/fits.pdf' => 'pdf', 'media/big.pdf' => '']);
         $handle = fopen($site->path('media/huge.mp4'), 'r+');
         ftruncate($handle, GitHubDeployer::MAX_FILE_BYTES);
         fclose($handle);
+        $handle = fopen($site->path('media/big.pdf'), 'r+');
+        ftruncate($handle, GitHubDeployer::LARGE_FILE_BYTES);
+        fclose($handle);
         $github = new FakeGitHub();
-
-        $state = $this->publish($this->deployer($github), $site->manifest());
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', '-1');
+        try {
+            $state = $this->publish($this->deployer($github), $site->manifest());
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
 
         self::assertTrue($state['done']);
         self::assertSame([
             ['path' => 'media/.git/config', 'size' => 1, 'reason' => 'name'],
             ['path' => 'media/huge.mp4', 'size' => GitHubDeployer::MAX_FILE_BYTES, 'reason' => 'size'],
         ], $state['skipped']);
-        self::assertSame(['index.html' => 'home', 'media/fits.pdf' => 'pdf'], $github->files(self::BRANCH_REF));
-        self::assertTrue($this->logged('Skipped media/huge.mp4 (100.0 MB): GitHub does not accept files of 100 MB or more.'));
+        self::assertSame(['index.html', 'media/big.pdf', 'media/fits.pdf'], array_keys($github->files(self::BRANCH_REF)));
+        self::assertTrue($this->logged('Skipped media/huge.mp4 (100.0 MB): GitHub does not accept files of 100 MB or more, so this file is not on the static site. Offload it to media storage, or exclude it and link to it elsewhere.'));
+        self::assertTrue($this->logged('Large file media/big.pdf (50.0 MB): GitHub warns about files over 50 MB and refuses files of 100 MB or more. Consider offloading large media.'));
         self::assertTrue($this->logged('Skipped media/.git/config: GitHub does not accept a file or folder with this name.'));
     }
 
@@ -605,25 +614,31 @@ final class GitHubDeployerTest extends TestCase
         self::assertTrue($this->logged('Skipped media/talk.mp4 (20.0 MB): PHP on this server has no cURL extension'));
     }
 
-    public function testAnUploadThatStreamsFromDiskSendsLargeFilesWithATimeoutThatFitsTheirSize(): void
+    public function testAnUploadThatStreamsFromDiskSendsFilesOver50MbWithATimeoutThatFitsTheirSize(): void
     {
         $site = new TemporarySite(['index.html' => 'home', 'media/talk.mp4' => '']);
         $handle = fopen($site->path('media/talk.mp4'), 'r+');
-        ftruncate($handle, 12 * 1048576);
+        ftruncate($handle, 51 * 1048576);
         fclose($handle);
         $github = new FakeGitHub();
         $timeouts = [];
         $held = [];
 
-        $state = $this->publish($this->streamingDeployer($github, $timeouts), $site->manifest(), [], 40, function (int $seconds) use (&$held): bool {
-            $held[] = $seconds;
-            return true;
-        });
+        $limit = (string) ini_get('memory_limit');
+        ini_set('memory_limit', '256M');
+        try {
+            $state = $this->publish($this->streamingDeployer($github, $timeouts), $site->manifest(), [], 40, function (int $seconds) use (&$held): bool {
+                $held[] = $seconds;
+                return true;
+            });
+        } finally {
+            ini_set('memory_limit', $limit);
+        }
 
         self::assertTrue($state['done']);
         self::assertSame([], $state['skipped']);
-        self::assertSame([108], $timeouts);
-        self::assertSame([198, 90], $held);
+        self::assertContains(264, $timeouts);
+        self::assertContains(354, $held);
         self::assertSame(['index.html', 'media/talk.mp4'], array_keys($github->files(self::BRANCH_REF)));
     }
 

@@ -24,6 +24,7 @@ use WP2Vercel\Settings;
 use WP2Vercel\Url\ContentKind;
 use WP2Vercel\Url\Origin;
 use WP2Vercel\Url\PathMapper;
+use WP2Vercel\Url\SiteHome;
 use WP2Vercel\Url\UrlResolver;
 
 final class Environment
@@ -46,7 +47,7 @@ final class Environment
         public readonly Secrets $secrets,
         public readonly BuildLogger $logger,
     ) {
-        $this->origin = new Origin(home_url('/'));
+        $this->origin = new Origin(SiteHome::url());
         $fetchUrl = $settings->string('fetch_url');
         $this->fetchOrigin = $fetchUrl === '' ? $this->origin : new Origin($fetchUrl);
         $productionUrl = $settings->string('production_url');
@@ -72,7 +73,7 @@ final class Environment
 
     public function homePath(): string
     {
-        return rtrim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/');
+        return rtrim((string) wp_parse_url(SiteHome::url(), PHP_URL_PATH), '/');
     }
 
     public function homeFolder(): string
@@ -98,7 +99,9 @@ final class Environment
                 $this->homePath(),
                 self::otherSitePaths(),
                 array_keys($this->assetFolders()),
-                self::languagePrefixes()
+                self::languagePrefixes(),
+                (string) wp_parse_url(site_url('/'), PHP_URL_PATH),
+                rest_get_url_prefix()
             );
         }
         return $this->filter;
@@ -113,7 +116,7 @@ final class Environment
         return trim($base, '/');
     }
 
-    private static function languagePrefixes(): array
+    public static function languagePrefixes(): array
     {
         $prefixes = [];
         $wpml = apply_filters('wpml_active_languages', null, ['skip_missing' => 0]);
@@ -172,7 +175,7 @@ final class Environment
         return $this->fetchOrigin->base() . $this->homePath() . '/';
     }
 
-    public function fetcher(string $renderToken, ?int $timeout = null): Fetcher
+    public function fetcher(string $renderToken, ?int $timeout = null, bool $useBasicAuth = true): Fetcher
     {
         return new Fetcher(
             $this->origin,
@@ -180,8 +183,8 @@ final class Environment
             $renderToken,
             $timeout ?? $this->settings->int('fetch_timeout'),
             $this->settings->bool('fetch_ssl_verify'),
-            $this->settings->string('fetch_basic_auth_user'),
-            $this->secrets->get('fetch_basic_auth_password')
+            $useBasicAuth ? $this->settings->string('fetch_basic_auth_user') : '',
+            $useBasicAuth ? $this->secrets->get('fetch_basic_auth_password') : ''
         );
     }
 

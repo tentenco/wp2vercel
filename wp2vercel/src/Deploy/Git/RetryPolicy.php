@@ -20,6 +20,7 @@ final class RetryPolicy
     {
         return $response->status === 0
             || $response->status === 400
+            || $response->status === 408
             || $response->status === 429
             || $response->status >= 500
             || self::isRateLimited($response);
@@ -47,9 +48,12 @@ final class RetryPolicy
     public static function pauseSeconds(HttpResponse $response, int $failures, int $now): int
     {
         $backoff = (int) min(self::LONGEST_BACKOFF_SECONDS, self::FIRST_PAUSE_SECONDS * self::PAUSE_GROWTH ** max(0, $failures - 1));
-        $retryAfter = (int) $response->header('retry-after');
-        if ($retryAfter > 0) {
-            return min(self::LONGEST_REQUESTED_PAUSE_SECONDS, $retryAfter);
+        $retryAfter = trim($response->header('retry-after'));
+        if ($retryAfter !== '') {
+            $at = ctype_digit($retryAfter) ? $now + (int) $retryAfter : strtotime($retryAfter, $now);
+            if ($at !== false && $at > $now) {
+                return (int) min(self::LONGEST_REQUESTED_PAUSE_SECONDS, $at - $now);
+            }
         }
         if (!self::isRateLimited($response)) {
             return $backoff;

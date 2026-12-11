@@ -53,6 +53,22 @@ final class Readiness
             : '';
     }
 
+    public static function isLanguageHome(string $path, array $languagePrefixes): bool
+    {
+        $folder = strtolower(trim($path, '/'));
+        return $folder !== '' && in_array($folder, array_map(static fn($prefix): string => strtolower((string) $prefix), $languagePrefixes), true);
+    }
+
+    /** The path a redirecting home page sends visitors to, when it stays on this site (e.g. / → /zh/ for a language folder). */
+    public static function sameSiteRedirect(?array $row): ?string
+    {
+        $destination = (string) ($row['note'] ?? '');
+        if (($row['status'] ?? '') !== Queue::REDIRECT || !str_starts_with($destination, '/') || str_starts_with($destination, '//')) {
+            return null;
+        }
+        return $destination;
+    }
+
     public static function queued(string $homeAddress, ?array $row): string
     {
         $note = (string) ($row['note'] ?? '');

@@ -10,6 +10,7 @@ final class SiteMeta
 {
     private array $redirects = [];
     private array $rewrites = [];
+    private string $home = '';
     private bool $dirty = false;
 
     private function __construct(private readonly string $file)
@@ -23,6 +24,7 @@ final class SiteMeta
         if (is_array($data)) {
             $meta->redirects = is_array($data['redirects'] ?? null) ? $data['redirects'] : [];
             $meta->rewrites = is_array($data['rewrites'] ?? null) ? $data['rewrites'] : [];
+            $meta->home = is_string($data['home'] ?? null) ? $data['home'] : '';
         }
         return $meta;
     }
@@ -49,6 +51,20 @@ final class SiteMeta
         }
     }
 
+    /** Where the site's root sends visitors when it has no page of its own, e.g. /zh/ for a language folder. */
+    public function setHome(string $path): void
+    {
+        if ($this->home !== $path) {
+            $this->home = $path;
+            $this->dirty = true;
+        }
+    }
+
+    public function home(): string
+    {
+        return $this->home;
+    }
+
     public function redirects(): array
     {
         return array_values(array_filter(array_map([RedirectRule::class, 'fromArray'], $this->redirects)));
@@ -66,7 +82,7 @@ final class SiteMeta
         }
         file_put_contents(
             $this->file,
-            json_encode(['redirects' => $this->redirects, 'rewrites' => $this->rewrites], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
+            json_encode(array_filter(['redirects' => $this->redirects, 'rewrites' => $this->rewrites, 'home' => $this->home], static fn($value): bool => $value !== ''), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)
         );
         $this->dirty = false;
     }

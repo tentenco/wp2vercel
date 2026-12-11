@@ -14,6 +14,7 @@ final class UrlFilter
         '~/embed/?$~i',
         '~/wp-content/uploads/(?:sites/\d+/)?wp2vercel-~i',
         '~\.(?:log|sql|sqlite|bak|env|ini)$~i',
+        '~^/_wp2vercel-api(?:/|$)~',
     ];
 
     private const FEED = '~(?:^|/)feed(?:/(?:rss2?|atom|rdf))?/?$~i';
@@ -30,16 +31,25 @@ final class UrlFilter
     private string $homePath;
     private array $innerSites = [];
     private array $assetPaths = [];
+    private string $restPath;
 
-    public function __construct(array $userPatterns, bool $includeFeeds, ?string $authorBase, string $homePath = '', array $otherSitePaths = [], array $assetPaths = [], array $languagePrefixes = [])
+    public function __construct(array $userPatterns, bool $includeFeeds, ?string $authorBase, string $homePath = '', array $otherSitePaths = [], array $assetPaths = [], array $languagePrefixes = [], string $installPath = '', string $restPrefix = 'wp-json')
     {
         $this->patterns = self::ALWAYS_EXCLUDED;
         $this->homePath = self::normalized($homePath);
         $language = self::languageSegment($languagePrefixes);
-        $this->patterns[] = '~^' . $language . '/wp-(?:admin|json)(?:/|$)~i';
-        if ($this->homePath !== '') {
-            $this->patterns[] = '~^' . preg_quote($this->homePath, '~') . $language . '/wp-(?:admin|json)(?:/|$)~i';
+        $bases = array_unique(['', $this->homePath, self::normalized($installPath)]);
+        $routePrefixes = array_unique(['wp-json', trim(rawurldecode($restPrefix), '/')]);
+        $routes = implode('|', array_map(static fn(string $prefix): string => preg_quote($prefix, '~'), array_filter($routePrefixes)));
+        $privateBases = [];
+        foreach ($bases as $base) {
+            $base = preg_quote(rawurldecode($base), '~');
+            $privateBases[] = $base . $language;
+            $privateBases[] = $language . $base;
         }
+        $privateBase = '(?:' . implode('|', array_unique($privateBases)) . ')';
+        $this->restPath = '~^' . $privateBase . '/(?:' . $routes . ')(?:/|$)|/(?:' . $routes . ')/wp/v2/users(?:/|$)~i';
+        $this->patterns[] = '~^' . $privateBase . '/wp-admin(?:/|$)~i';
         foreach ($otherSitePaths as $otherPath) {
             $otherPath = self::normalized((string) $otherPath);
             if ($otherPath !== '' && str_starts_with($otherPath, $this->homePath . '/')) {
@@ -106,7 +116,7 @@ final class UrlFilter
         foreach ($prefixes as $prefix) {
             $prefix = trim(self::normalized((string) $prefix), '/');
             if ($prefix !== '' && !str_contains($prefix, '/')) {
-                $known[] = preg_quote($prefix, '~');
+                $known[] = preg_quote(rawurldecode($prefix), '~');
             }
         }
         return '(?:/(?:' . implode('|', array_merge($known, [self::LANGUAGE_TAG])) . '))?';
@@ -114,11 +124,12 @@ final class UrlFilter
 
     public function allows(string $path): bool
     {
-        if (!$this->belongsToSite($path)) {
+        if ($this->isRestPath($path) || !$this->belongsToSite($path)) {
             return false;
         }
+        $decoded = rawurldecode($path);
         foreach ($this->patterns as $pattern) {
-            if (preg_match($pattern, $path)) {
+            if (preg_match($pattern, $path) || ($decoded !== $path && preg_match($pattern, $decoded))) {
                 return false;
             }
         }
@@ -128,6 +139,11 @@ final class UrlFilter
             }
         }
         return true;
+    }
+
+    public function isRestPath(string $path): bool
+    {
+        return preg_match($this->restPath, rawurldecode($path)) === 1;
     }
 
     private function belongsToSite(string $path): bool

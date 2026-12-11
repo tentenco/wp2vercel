@@ -28,6 +28,7 @@ use WP2Vercel\Output\Manifest;
 final class GitHubDeployer implements Deployer
 {
     public const MAX_FILE_BYTES = 100 * 1024 * 1024;
+    public const LARGE_FILE_BYTES = 50 * 1024 * 1024;
     public const STREAMED_PACK_BYTES = 40 * 1024 * 1024;
     public const BUFFERED_PACK_BYTES = 8 * 1024 * 1024;
 
@@ -291,7 +292,7 @@ final class GitHubDeployer implements Deployer
         $state['left_out'] = array_values(array_map(static fn(array $file): string => $file['path'], array_filter($skipped, static fn(array $file): bool => $file['reason'] === 'memory')));
         foreach ($skipped as $file) {
             $log(match ($file['reason']) {
-                'size' => sprintf(__('Skipped %1$s (%2$s): GitHub does not accept files of 100 MB or more.', 'wp2vercel'), $file['path'], self::megabytes($file['size'])),
+                'size' => sprintf(__('Skipped %1$s (%2$s): GitHub does not accept files of 100 MB or more, so this file is not on the static site. Offload it to media storage, or exclude it and link to it elsewhere.', 'wp2vercel'), $file['path'], self::megabytes($file['size'])),
                 'memory' => sprintf(
                     __('Skipped %1$s (%2$s): PHP on this server has no cURL extension, so the upload has to be held in memory, and this file does not fit in the PHP memory limit (%3$s). Turn on cURL or raise memory_limit to publish it.', 'wp2vercel'),
                     $file['path'],
@@ -300,6 +301,15 @@ final class GitHubDeployer implements Deployer
                 ),
                 default => sprintf(__('Skipped %s: GitHub does not accept a file or folder with this name.', 'wp2vercel'), $file['path']),
             });
+        }
+        foreach ($files as $file) {
+            if ($file['size'] >= self::LARGE_FILE_BYTES && !isset($known[$file['id']])) {
+                $log(sprintf(
+                    __('Large file %1$s (%2$s): GitHub warns about files over 50 MB and refuses files of 100 MB or more. Consider offloading large media.', 'wp2vercel'),
+                    $file['source'],
+                    self::megabytes($file['size'])
+                ));
+            }
         }
         $kept = $remote?->kept($this->directory, fn(string $relative): bool => $this->isProtectedPath($relative)) ?? [];
         $root = $this->tree($kept, $files)->write();

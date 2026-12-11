@@ -7,6 +7,7 @@ namespace WP2Vercel\Admin;
 use RuntimeException;
 use WP2Vercel\Build\BuildRunner;
 use WP2Vercel\Output\ExportArchive;
+use WP2Vercel\Url\SiteHome;
 
 final class CopyDownload
 {
@@ -70,7 +71,7 @@ final class CopyDownload
 
     public static function fileName(?string $home = null, ?int $time = null): string
     {
-        $home ??= home_url('/');
+        $home ??= SiteHome::url();
         $host = (string) parse_url($home, PHP_URL_HOST);
         $path = trim(rawurldecode((string) parse_url($home, PHP_URL_PATH)), '/');
         $name = preg_replace('~[^a-z0-9.-]+~', '-', strtolower($host . ($path === '' ? '' : '-' . $path))) ?: 'site';

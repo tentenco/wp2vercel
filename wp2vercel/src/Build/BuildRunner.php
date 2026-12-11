@@ -71,6 +71,8 @@ final class BuildRunner
             'follow_pagination' => (bool) ($options['follow_pagination'] ?? false),
             'restore_from' => (string) ($options['restore_from'] ?? ''),
             'label' => (string) ($options['label'] ?? ''),
+            // Extensions pass their own facts about the change, such as what a changed post is filed under.
+            'context' => is_array($options['context'] ?? null) ? $options['context'] : [],
             'started_by' => get_current_user_id(),
         ]);
         $steps = array_values(array_filter(

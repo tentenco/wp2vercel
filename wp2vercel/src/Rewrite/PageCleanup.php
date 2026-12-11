@@ -18,9 +18,16 @@ final class PageCleanup
     private const INPUT_VALUE = '~(\svalue\s*=\s*(["\']?))' . self::NONCE_VALUE . '(?=\2(?:[\s/>]|$))~';
     private const NONCE_MIDDLEWARE = '~(createNonceMiddleware\(\s*["\'])' . self::NONCE_VALUE . '(?=["\'])~';
     private const NONCE_QUERY = '~((?:[?&]|&amp;|&#0?38;)(?:_wpnonce|_ajax_nonce|nonce)=)' . self::NONCE_VALUE . '(?![0-9a-f])~';
+    private const WPML_BROWSER_REDIRECT = '~<script\b[^>]*\sid\s*=\s*(["\'])wpml-browser-redirect-js(?:-extra|-before|-after)?\1[^>]*>.*?</script\s*>[ \t]*\r?\n?~is';
+
+    private const WPML_COOKIE_EXPIRES = '~("expires":)"[A-Z][a-z]{2}, \d{2} [A-Z][a-z]{2} \d{4} \d{2}:\d{2}:\d{2} GMT"(?=,"maxAge":\d+[,}])~';
 
     public static function apply(string $html): string
     {
+        $html = preg_replace(self::WPML_BROWSER_REDIRECT, '', $html) ?? $html;
+        if (str_contains($html, 'wpml_cookies')) {
+            $html = preg_replace(self::WPML_COOKIE_EXPIRES, '${1}""', $html) ?? $html;
+        }
         $html = preg_replace_callback(
             self::META_TAG,
             static fn(array $match): string => preg_match(self::GENERATOR_NAME, $match[0]) === 1 ? '' : $match[0],

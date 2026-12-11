@@ -7,6 +7,8 @@ namespace WP2Vercel\Build\Steps;
 use WP2Vercel\Build\Build;
 use WP2Vercel\Build\Deadline;
 use WP2Vercel\Build\Environment;
+use WP2Vercel\Url\PostDependents;
+use WP2Vercel\Url\SiteHome;
 
 final class SeedStep implements Step
 {
@@ -48,12 +50,12 @@ final class SeedStep implements Step
     private function seedBasics(Build $build): bool
     {
         $urls = [
-            home_url('/'),
-            home_url('/robots.txt'),
-            home_url('/favicon.ico'),
-            home_url('/wp-sitemap.xml'),
-            home_url('/sitemap.xml'),
-            home_url('/sitemap_index.xml'),
+            SiteHome::url('/'),
+            SiteHome::url('/robots.txt'),
+            SiteHome::url('/favicon.ico'),
+            SiteHome::url('/wp-sitemap.xml'),
+            SiteHome::url('/sitemap.xml'),
+            SiteHome::url('/sitemap_index.xml'),
             (string) $build->state['not_found_url'],
         ];
         foreach (get_post_types(['public' => true, 'has_archive' => true], 'names') as $postType) {
@@ -66,6 +68,7 @@ final class SeedStep implements Step
         if ($postsPage > 0) {
             $urls[] = (string) get_permalink($postsPage);
         }
+        array_push($urls, ...PostDependents::languageSitemaps(PostDependents::languageHomes(), SiteHome::url('/')));
         foreach ($this->environment->settings->lines('additional_urls') as $line) {
             $urls[] = $line;
         }
@@ -90,8 +93,9 @@ final class SeedStep implements Step
         }
         $urls = [];
         foreach ($ids as $id) {
-            $permalink = get_permalink((int) $id);
-            if (is_string($permalink)) {
+            $post = get_post((int) $id);
+            $permalink = $post instanceof \WP_Post ? PostDependents::permalink($post) : '';
+            if ($permalink !== '') {
                 $urls[] = $permalink;
             }
         }
@@ -149,7 +153,7 @@ final class SeedStep implements Step
 
     private function singleSeeds(Build $build): array
     {
-        $urls = [home_url('/'), (string) $build->state['not_found_url']];
+        $urls = [SiteHome::url('/'), (string) $build->state['not_found_url']];
         foreach ((array) ($build->state['urls'] ?? []) as $url) {
             $urls[] = (string) $url;
         }
@@ -158,23 +162,8 @@ final class SeedStep implements Step
             if ($post === null || $post->post_status !== 'publish') {
                 continue;
             }
-            $urls[] = (string) get_permalink($post);
-            $archive = get_post_type_archive_link($post->post_type);
-            if (is_string($archive)) {
-                $urls[] = $archive;
-            }
-            foreach (get_object_taxonomies($post->post_type, 'names') as $taxonomy) {
-                $terms = get_the_terms($post, $taxonomy);
-                foreach (is_array($terms) ? $terms : [] as $term) {
-                    $link = get_term_link($term);
-                    if (is_string($link)) {
-                        $urls[] = $link;
-                    }
-                }
-            }
-            if ($this->environment->settings->bool('include_author_archives')) {
-                $urls[] = get_author_posts_url((int) $post->post_author);
-            }
+            $urls[] = PostDependents::permalink($post);
+            array_push($urls, ...PostDependents::urls($post, $this->environment->settings->bool('include_author_archives')));
         }
         return $urls;
     }

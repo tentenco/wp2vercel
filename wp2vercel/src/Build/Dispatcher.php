@@ -6,6 +6,7 @@ namespace WP2Vercel\Build;
 
 use WP2Vercel\Settings;
 use WP2Vercel\Url\Origin;
+use WP2Vercel\Url\SiteHome;
 
 final class Dispatcher
 {
@@ -35,7 +36,7 @@ final class Dispatcher
             update_option(self::TOKEN_OPTION, $token, false);
         }
 
-        $origin = new Origin(home_url('/'));
+        $origin = new Origin(SiteHome::url());
         $fetchUrl = $this->settings->string('fetch_url');
         $fetchOrigin = $fetchUrl === '' ? $origin : new Origin($fetchUrl);
         $headers = [];

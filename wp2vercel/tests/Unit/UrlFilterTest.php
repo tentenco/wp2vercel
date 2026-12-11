@@ -122,6 +122,16 @@ final class UrlFilterTest extends TestCase
         }
     }
 
+    public function testTheWordPressInstallPathAndRestPrefixAreReserved(): void
+    {
+        $filter = new UrlFilter([], true, null, '', [], [], ['traditional'], '/wp', 'site-api');
+        foreach (['/wp/site-api/wp/v2/posts', '/zh/wp/wp-json/wp/v2/posts', '/wp/traditional/wp-json', '/wp/zh/wp-admin/admin-ajax.php', '/zh/%77p-json/wp/v2/posts', '/wp/site-api/wp/v2/posts/index.json', '/_wp2vercel-api/news.json'] as $path) {
+            self::assertFalse($filter->allows($path), $path);
+        }
+        self::assertTrue($filter->allows('/traditional/news/'));
+        self::assertTrue($filter->allows('/wp/wp-includes/js/script.js'));
+    }
+
     public function testAnAuthorBaseThatIsEmptyStillLeavesOutAuthorSitemaps(): void
     {
         $blog = new UrlFilter([], false, '', '/blog');

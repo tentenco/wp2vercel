@@ -4,7 +4,7 @@ Tags: static site, vercel, github, security, headless
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.2.1
+Stable tag: 0.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -57,6 +57,19 @@ The screen talks to WordPress through the REST API, under `/wp-json/wp2vercel/v1
 Open Tools → Site Health → Info and use "Copy site info to clipboard". The WP2Vercel section lists the version, the publish target, the settings that matter and the result of the latest publish. Tokens are never part of it, and the addresses of the private WordPress are left out of the copied text.
 
 == Changelog ==
+
+= 0.3.0 =
+* Multilingual sites: a language folder is no longer taken for the whole site, and changed posts, their lists and each language's sitemaps are refreshed in the post's own language.
+* More links found in theme data inside HTML attributes, and a stray quote in CSS url() no longer breaks an address.
+* A publish where nothing changed uploads nothing again.
+* Vercel: redirects work when Vercel adds the trailing slash, and Netlify files are no longer written.
+* GitHub: files over 50 MB are named in the log before pushing.
+* Extensions can publish a file under another path.
+
+= 0.2.2 =
+* Warn when exported pages or scripts reference the WordPress REST API or admin-ajax.
+* Extend REST export protection to WordPress installed in a separate folder and refuse to republish old REST files.
+* Remove WPML browser-redirect scripts from the static copy and improve GitHub retry handling.
 
 = 0.2.1 =
 * Security: on sites with a language prefix in the address (WPML, Polylang, TranslatePress), the REST API, the admin area and author archives under that prefix are no longer published. Author sitemaps of Yoast SEO, Rank Math and WordPress are left out too.
